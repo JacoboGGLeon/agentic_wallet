@@ -2,7 +2,7 @@
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone as datetime_timezone
 from pathlib import Path
 from threading import RLock
 from zoneinfo import ZoneInfo
@@ -141,7 +141,10 @@ class Wallet:
                 unique[key] = event
         # A separately saved child is not an extra root when its parent evidence exists.
         events = [e for key,e in unique.items() if key not in children]
-        return sorted(events, key=lambda e: (e["payload"].get("started_at") or e["recorded_at"], e["record_id"]), reverse=True)
+        return sorted(events, key=lambda e: (
+            self._time(e["payload"].get("started_at") or e["recorded_at"]).astimezone(datetime_timezone.utc),
+            e["record_id"],
+        ), reverse=True)
 
     @staticmethod
     def _summary(event):

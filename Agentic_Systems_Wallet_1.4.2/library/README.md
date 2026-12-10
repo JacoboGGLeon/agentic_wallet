@@ -2,6 +2,27 @@
 
 Native Agentic Systems 2.1.9 wallet. S3 by automatically resolved ADA person/domain/Space; no SQLite.
 
+Version 1.2.2 fixes budget scope validation, asynchronous recording I/O,
+chronological ordering across timezones and preservation of falsy JSON outputs.
+
+Install from PyPI after release:
+
+```bash
+python -m pip install 'agentic-wallet[monitor]==1.2.2'
+```
+
+In an ADA notebook use `%pip install 'agentic-wallet[monitor]==1.2.2'` and restart
+the kernel. ADA must be able to reach its authorized package index and provide
+STS/S3 permissions and Studio metadata. Installation does not grant permissions.
+
+Async cancellation waits for an already admitted storage operation off-loop.
+Cancellation during start prevents business work and records a cancelled close;
+cancellation during result persistence preserves that result without a second
+terminal write. Worker threads themselves cannot be cancelled.
+
+RequestBudget validates the scope when passed a Wallet. Passing S3Store directly
+is a low-level interface whose caller owns scope validation.
+
 ```python
 import agentic_wallet
 

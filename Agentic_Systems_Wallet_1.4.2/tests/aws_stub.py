@@ -39,7 +39,9 @@ class Store:
             data=json.loads(file.read_text()) if file.exists() else {}
             try:yield data
             finally:
-                temp=self.path/'objects.tmp';temp.write_text(json.dumps(data));temp.replace(file)
+                # Every simulator reader holds this lock too. A locked rewrite
+                # avoids Windows sharing violations during os.replace.
+                file.write_text(json.dumps(data))
                 fcntl.flock(lock,fcntl.LOCK_UN)
     def log(self,service,operation,body):
         with (self.path/'calls.jsonl').open('a') as file:

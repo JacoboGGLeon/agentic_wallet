@@ -1,28 +1,55 @@
-# Publicación pendiente
-
-1. Resolver los hallazgos prioritarios de REVIEW.md y añadir sus regresiones.
-2. Destino solicitado: `JacoboGGLeon/agentic_wallet`, público, MIT. Se añadió
-   LICENSE y metadata MIT al manifiesto raíz. El repositorio público ya existe.
-3. Confirmar disponibilidad del nombre en la cuenta PyPI. La consulta JSON de
-   agentic-wallet respondió 404 durante esta revisión; esto no reserva el nombre.
-4. Si se modifica la biblioteca, seleccionar una nueva versión y sincronizar
-   ambos pyproject.toml, __init__.py y documentación. No sobrescribir versiones
-   ya publicadas. Los artefactos originales del bundle se conservan separados.
-5. Ejecutar CI contra wheels instalados. La matriz preparada incluye Linux y
-   Windows con Python 3.11, 3.12 y 3.14; aún no se ha ejecutado en GitHub.
-6. Validar notebook, monitor y permisos reales en un Space ADA con una prueba
-   determinista, sin inferencia. Verificar que la lectura no escribe registros.
-7. Configurar un Trusted Publisher en PyPI con el propietario, repositorio,
-   workflow y environment exactos; usar un environment protegido `pypi` y un job
-   con `id-token: write`. Publicar con pypa/gh-action-pypi-publish después de que
-   pase la validación. No se ha añadido un disparador que publique automáticamente.
-8. Probar en un kernel ADA limpio `%pip install 'agentic-wallet[monitor]==VERSION'`
-   desde su índice autorizado y comprobar la versión con importlib.metadata.
+# Publicación de agentic-wallet 1.2.2
 
 GitHub: https://github.com/JacoboGGLeon/agentic_wallet (público, MIT).
-PyPI: nombre de distribución `agentic-wallet`; import Python `agentic_wallet`.
-El acceso GitHub está disponible mediante el conector tras completar la verificación
-manual. No se han solicitado ni leído tokens PyPI. Publicar el repositorio no
-publica automáticamente el paquete en PyPI.
+Distribución PyPI: `agentic-wallet`. Import Python: `agentic_wallet`.
 
-Referencia: https://docs.pypi.org/trusted-publishers/using-a-publisher/
+Los cuatro defectos de 1.2.1 están corregidos en 1.2.2. Los manifiestos raíz y
+library y el __version__ público están sincronizados. Los artefactos originales
+del bundle no se sustituyen ni se publican como si fueran esta nueva versión.
+
+## Configuración de PyPI
+
+Iniciar sesión en PyPI y configurar un Pending Trusted Publisher si el proyecto
+aún no existe (https://pypi.org/manage/account/publishing/):
+
+| Campo | Valor |
+|---|---|
+| PyPI project name | agentic-wallet |
+| Owner | JacoboGGLeon |
+| Repository | agentic_wallet |
+| Workflow | publish.yml |
+| Environment | pypi |
+
+La configuración concede a ese workflow permiso para publicar este paquete.
+No requiere compartir contraseñas o tokens con el agente. Un Pending Publisher
+no reserva el nombre: la creación efectiva ocurre con la primera publicación.
+
+## Promoción de artefactos
+
+Ejecutar manualmente `Publish agentic-wallet to PyPI` en main con version=1.2.2.
+El workflow llama primero a la matriz CI completa (Linux/Windows, Python
+3.11/3.12/3.14). Cada job construye wheel/sdist, valida metadata, instala el wheel
+y ejecuta las 15 pruebas de API y las ocho regresiones.
+
+Solo si todos los jobs pasan, el job publish descarga las distribuciones del
+job Linux/Python 3.11 de esa misma ejecución y verifica nombre, versión y conjunto
+exacto de archivos. Luego usa OIDC y pypa/gh-action-pypi-publish. La publicación
+se serializa y no se activa al hacer push. No omitir releases existentes ni
+sobrescribir versiones: ante un conflicto, inspeccionar primero el estado PyPI.
+
+## Verificación posterior
+
+Verificar que PyPI publica exactamente 1.2.2, comparar los SHA-256 con los
+artefactos del workflow e instalar desde PyPI en un entorno limpio. En ADA:
+
+```python
+%pip install 'agentic-wallet[monitor]==1.2.2'
+```
+
+Reiniciar el kernel; comprobar importlib.metadata.version('agentic-wallet').
+Validar el acceso real STS/S3 y el proxy desde ADA. Las pruebas simuladas no
+certifican las políticas de ese entorno ni su acceso al índice autorizado.
+
+Referencias:
+https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/
+https://docs.pypi.org/trusted-publishers/using-a-publisher/

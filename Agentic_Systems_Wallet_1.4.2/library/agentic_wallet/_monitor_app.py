@@ -87,21 +87,23 @@ def prose(value, *, highlight=False):
 def render_data(value):
     if value is None:
         st.caption("No hay un valor guardado para este campo.")
+    elif (isinstance(value, (dict, list)) and not value) or value == "":
+        st.code(json.dumps(value, ensure_ascii=False), language="json")
     elif isinstance(value, dict):
         fields = []
         for key, item in value.items():
-            if isinstance(item, (dict, list)) or item is None or item == "":
+            if isinstance(item, (dict, list)) or item is None:
                 continue
             if isinstance(item, str) and (len(item) > 72 or "\n" in item):
                 st.caption(field_label(key))
                 prose(item, highlight=True)
             else:
-                label = "Sí" if item is True else "No" if item is False else str(item)
+                label = "Sí" if item is True else "No" if item is False else '""' if item == "" else str(item)
                 fields.append({"Dato": field_label(key), "Valor": label})
         if fields:
             st.dataframe(fields, hide_index=True, width="stretch")
         for key, item in value.items():
-            if isinstance(item, (dict, list)) and item:
+            if isinstance(item, (dict, list)):
                 st.markdown("**" + field_label(key) + "**")
                 render_data(item)
     elif isinstance(value, list):
@@ -412,4 +414,5 @@ def dashboard():
     st.caption("Agentic Systems Wallet · Tu memoria de actividad")
 
 
-dashboard()
+if __name__ == "__main__":
+    dashboard()

@@ -5,7 +5,7 @@ from ._reports import History, Execution, ExecutionSummary, Usage
 from .errors import (ConfigurationError, ScopeChangedError, CaptureError, ReadOnlyError,
                      RecordingError, NotFoundError)
 
-__version__ = "1.2.1"
+__version__ = "1.2.2"
 __all__ = ["activate", "open", "capture", "configure", "Wallet", "Identity", "RecordReceipt",
            "History", "Execution", "ExecutionSummary", "Usage", "WalletRecord", "IdentityError",
            "ConfigurationError", "ScopeChangedError", "CaptureError", "ReadOnlyError",

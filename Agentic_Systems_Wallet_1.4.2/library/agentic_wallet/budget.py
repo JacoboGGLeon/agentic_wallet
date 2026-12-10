@@ -19,6 +19,8 @@ class RequestBudget:
         if hasattr(wallet, "_writable") and not wallet._writable:
             from .errors import ReadOnlyError
             raise ReadOnlyError("A request budget writes reservations; use an activated/capturing wallet.")
+        self._validate_scope = getattr(wallet, "_validate_scope", lambda: None)
+        self._validate_scope()
         wallet = getattr(wallet, "_store", wallet)
         self.wallet, self.name, self.limit = wallet, name, limit
         self.budget_id = uuid5(NAMESPACE_URL, f"{wallet.user_uri}budget:{name}")
@@ -37,10 +39,12 @@ class RequestBudget:
         return f"{self.wallet.user_uri}records/wallet.attempt/by-id/{self._id(slot)}.json"
 
     def used(self):
+        self._validate_scope()
         existing = set(self.wallet.list_records("wallet.attempt"))
         return sum(self._uri(slot) in existing for slot in range(1, self.limit + 1))
 
     def reserve(self):
+        self._validate_scope()
         existing = set(self.wallet.list_records("wallet.attempt"))
         reservation = str(uuid4())
         for slot in range(1, self.limit + 1):

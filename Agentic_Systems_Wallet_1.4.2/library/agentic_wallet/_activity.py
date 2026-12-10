@@ -1,6 +1,6 @@
 """Finite activity projection shared by dashboards/exports; no I/O or inference."""
 from copy import deepcopy
-from ._reports import walk, metrics
+from ._reports import walk, metrics, evidence_output
 
 
 def activity(evidence, payload):
@@ -20,7 +20,7 @@ def activity(evidence, payload):
                 incoming=next((m.get("content") for m in node["messages"] if m.get("role")=="user"),None)
             messages.append({"owner":owner or meta.get("agent_name") or meta.get("name"),
                              "execution_id":node.get("execution_id"),"input":incoming,
-                             "output":node.get("data") or node.get("text"),"model":node.get("model")})
+                             "output":evidence_output(node),"model":node.get("model")})
         for index,event in enumerate(node.get("tool_events") or []):
             key=event.get("id") or (node.get("execution_id"),index)
             result=event.get("output")

@@ -1,11 +1,13 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentic-wallet"
-version = "1.2.1"
+version = "1.2.2"
 description = "Native Agentic Systems wallet with automatic ADA person/Space S3 capture and Rich queries"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = ["agentic-systems==2.1.9", "boto3>=1.36,<2", "pydantic>=2,<3", "rich>=15,<16"]
 readme = "README.md"
@@ -15,6 +17,10 @@ monitor = ["streamlit>=1.50,<2"]
 
 [project.scripts]
 agentic-wallet = "agentic_wallet.cli:main"
+
+[project.urls]
+Repository = "https://github.com/JacoboGGLeon/agentic_wallet"
+Issues = "https://github.com/JacoboGGLeon/agentic_wallet/issues"
 
 [tool.setuptools.packages.find]
 include = ["agentic_wallet*"]

@@ -33,6 +33,12 @@ def metrics(evidence):
             "model_requests": usage.get("inference_requests"), "sdk_requests": usage.get("requests")}
 
 
+def evidence_output(evidence):
+    """Preserve valid JSON values, including false, zero and empty containers."""
+    value = evidence.get("data")
+    return evidence.get("text") if value is None else value
+
+
 def readable(value):
     if isinstance(value, str):
         try:
@@ -217,7 +223,7 @@ class Execution(Report):
 
     @property
     def output(self):
-        return deepcopy(self._evidence.get("data") or self._evidence.get("text"))
+        return deepcopy(evidence_output(self._evidence))
 
     def evidence(self):
         return deepcopy(self._evidence)
@@ -268,7 +274,7 @@ class Execution(Report):
             if incoming is None:
                 incoming = next((m.get("content") for m in node["messages"] if m.get("role") == "user"), None)
             parts.append(Panel(Text(readable(incoming)), title=name + " · entrada"))
-            parts.append(Panel(Text(readable(node.get("data") or node.get("text"))), title=name + " · respuesta"))
+            parts.append(Panel(Text(readable(evidence_output(node))), title=name + " · respuesta"))
         events = []
         for event in tool_events(self._evidence):
             result = event.get("output")

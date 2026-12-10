@@ -1,5 +1,13 @@
 # Revisión profunda de Agentic Wallet
 
+Estado actual: los cuatro defectos descritos abajo se corrigieron en 1.2.2.
+`review_checks.py` ahora contiene ocho pruebas de regresión que exigen el
+comportamiento corregido, incluidas cancelaciones durante identidad, inicio y
+cierre. CHANGELOG.md describe el comportamiento de la nueva versión.
+
+El resto de este documento conserva la revisión histórica del wheel 1.2.1;
+sus resultados y límites no deben atribuirse al wheel nuevo.
+
 Fecha local: 9 de diciembre de 2026. Destino solicitado:
 `JacoboGGLeon/agentic_wallet`, público, licencia MIT.
 

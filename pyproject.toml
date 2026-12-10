@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentic-wallet"
-version = "1.2.1"
+version = "1.2.2"
 description = "Native Agentic Systems wallet with automatic ADA person/Space S3 capture and Rich queries"
 license = "MIT"
 license-files = ["LICENSE"]

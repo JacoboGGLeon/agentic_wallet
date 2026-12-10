@@ -6,7 +6,7 @@ con identidad ADA/SageMaker Studio y monitor Streamlit opcional.
 Repositorio: https://github.com/JacoboGGLeon/agentic_wallet
 
 Nombre de distribución para PyPI: `agentic-wallet`. Import Python: `agentic_wallet`.
-Los defectos conocidos del wheel 1.2.1 están documentados en REVIEW.md.
+La versión 1.2.2 corrige los cuatro defectos de la revisión inicial; consulta CHANGELOG.md.
 
 ## Instalación local desde este repositorio
 
@@ -33,14 +33,14 @@ python -m twine check release-dist/*
 El `pyproject.toml` de la raíz permite instalar desde GitHub y construir el
 paquete sin cambiar de directorio. La biblioteca permanece en
 `Agentic_Systems_Wallet_1.4.2/library/agentic_wallet`.
-El bundle es 1.4.2; la versión del paquete es 1.2.1.
+La carpeta del bundle original es 1.4.2; la versión actual del paquete es 1.2.2.
 
 ## Instalación en ADA después de publicar en PyPI
 
 En el kernel de destino:
 
 ```python
-%pip install 'agentic-wallet[monitor]==1.2.1'
+%pip install 'agentic-wallet[monitor]==1.2.2'
 ```
 
 Reinicia el kernel después de instalar o actualizar. A continuación:

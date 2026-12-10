@@ -131,13 +131,32 @@ def _sync(original):
     return run
 
 
+async def _io(function, *args, **kwargs):
+    """Finish an admitted I/O operation off-loop, remembering cancellation.
+
+    A worker cannot be killed by cancelling its awaiter. Drain it before using
+    its outcome so a start gets one terminal event and a completed result is
+    never replaced by a competing cancellation write.
+    """
+    task = asyncio.create_task(asyncio.to_thread(function, *args, **kwargs))
+    cancellation = None
+    while not task.done():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError as error:
+            cancellation = error
+    return task.result(), cancellation
+
+
 def _async(original):
     @functools.wraps(original)
     async def arun(self, *args, **kwargs):
         if _ACTIVE.get():
             _capture_capabilities(self)
             return await original(self, *args, **kwargs)
-        wallet = _WALLET_FACTORY()
+        wallet, cancellation = await _io(_WALLET_FACTORY)
+        if cancellation is not None:
+            raise cancellation
         if wallet is None:
             return await original(self, *args, **kwargs)
         token = _ACTIVE.set(True)
@@ -145,14 +164,19 @@ def _async(original):
         graphs_token = _GRAPHS.set([])
         try:
             _capture_capabilities(self)
-            wallet, call_id, payload = _begin(self, "arun", wallet)
+            started, cancellation = await _io(_begin, self, "arun", wallet)
+            wallet, call_id, payload = started
             try:
+                if cancellation is not None:
+                    raise cancellation
                 result = await original(self, *args, **kwargs)
             except BaseException as error:
                 # Persist cancellation before propagating it; SDK worker threads may continue.
-                _finish(wallet, call_id, payload, error=error)
+                await _io(_finish, wallet, call_id, payload, error=error)
                 raise
-            await asyncio.to_thread(_finish, wallet, call_id, payload, result=result)
+            _, cancellation = await _io(_finish, wallet, call_id, payload, result=result)
+            if cancellation is not None:
+                raise cancellation
             return result
         finally:
             _GRAPHS.reset(graphs_token)

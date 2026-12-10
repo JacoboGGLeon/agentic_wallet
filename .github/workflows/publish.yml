@@ -1,0 +1,60 @@
+name: Publish agentic-wallet to PyPI
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to publish (must match the built distributions)
+        required: true
+        type: string
+        default: '1.2.2'
+permissions:
+  contents: read
+concurrency:
+  group: pypi-publish
+  cancel-in-progress: false
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+  publish:
+    needs: validate
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/agentic-wallet/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-ubuntu-latest-3.11
+          path: dist
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Verify requested release and exact artifact set
+        env:
+          EXPECTED_VERSION: ${{ inputs.version }}
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from email.parser import Parser
+          import os, tarfile, zipfile
+          version = os.environ['EXPECTED_VERSION']
+          assert version and all(c in '0123456789.' for c in version), 'Invalid version'
+          expected = {f'agentic_wallet-{version}-py3-none-any.whl', f'agentic_wallet-{version}.tar.gz'}
+          assert {p.name for p in Path('dist').iterdir()} == expected, 'Unexpected distributions'
+          with zipfile.ZipFile(Path('dist') / f'agentic_wallet-{version}-py3-none-any.whl') as archive:
+              raw = archive.read(f'agentic_wallet-{version}.dist-info/METADATA').decode()
+              metadata = Parser().parsestr(raw)
+              assert metadata['Name'] == 'agentic-wallet' and metadata['Version'] == version
+          with tarfile.open(Path('dist') / f'agentic_wallet-{version}.tar.gz') as archive:
+              raw = archive.extractfile(f'agentic_wallet-{version}/PKG-INFO').read().decode()
+              metadata = Parser().parsestr(raw)
+              assert metadata['Name'] == 'agentic-wallet' and metadata['Version'] == version
+          PY
+      - name: Publish verified distributions with OIDC
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
