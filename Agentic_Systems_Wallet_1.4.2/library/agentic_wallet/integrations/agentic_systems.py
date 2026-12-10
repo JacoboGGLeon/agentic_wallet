@@ -1,0 +1,222 @@
+"""Optional method instrumentation for the public Agentic Systems 2.1.9 owners.
+
+No SDK files are changed. Nested SDK work is preserved in the root evidence tree.
+"""
+import asyncio
+import functools
+import inspect
+import logging
+import threading
+from contextvars import ContextVar
+from datetime import datetime, timezone
+from importlib.metadata import version
+from uuid import uuid4, uuid5
+from agentic_wallet.errors import RecordingError
+
+_GRAPHS = ContextVar("agentic_wallet_graph_definitions", default=None)
+_CAPABILITIES = ContextVar("agentic_wallet_capabilities", default=None)
+_ACTIVE = ContextVar("agentic_wallet_execution", default=False)
+_LOCK = threading.RLock()
+_ORIGINALS = {}
+_WALLET_FACTORY = None
+log = logging.getLogger("agentic_wallet")
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _capture_capabilities(owner):
+    """Read declarations only; the evidence tree remains the proof of actual use."""
+    captured, graphs = _CAPABILITIES.get(), _GRAPHS.get()
+    if captured is None:
+        return
+    seen = set()
+    def visit(current):
+        if id(current) in seen:
+            return
+        seen.add(id(current))
+        if getattr(current, "kind", None) not in {"agent", "system", "environment"}:
+            return
+        for skill in getattr(current, "skills", ()):
+            item = {"owner_name": current.name, "owner_kind": current.kind,
+                    "skill_name": skill.name, "version": str(skill.version),
+                    "tools": [tool.name for tool in skill.tools]}
+            if item not in captured:
+                captured.append(item)
+        graph = getattr(current, "graph", None)
+        if graph is not None:
+            item = {"owner_name": current.name, "owner_kind": current.kind,
+                    "nodes": sorted(graph.nodes), "edges": sorted([list(edge) for edge in graph.edges]),
+                    "conditional_nodes": sorted(getattr(graph, "branches", {}))}
+            if item not in graphs:
+                graphs.append(item)
+            # LangGraph wraps callable owners; inspect declarations without invoking them.
+            for spec in graph.nodes.values():
+                runnable = getattr(spec, "runnable", None)
+                visit(getattr(runnable, "func", runnable))
+    visit(owner)
+
+
+def _begin(owner, method, wallet):
+    call_id = uuid4()
+    payload = {"call_id": str(call_id), "owner_name": owner.name,
+               "owner_kind": owner.kind, "method": method,
+               "sdk": "agentic-systems", "sdk_version": "2.1.9", "started_at": _now()}
+    try:
+        wallet.record("agentic.started", payload, record_id=uuid5(call_id, "started"))
+    except Exception as error:
+        raise RecordingError("S3 could not save the start; business execution was not started.", stage="start") from error
+    return wallet, call_id, payload
+
+
+def _finish(wallet, call_id, payload, *, result=None, error=None):
+    export_error = None
+    terminal = dict(payload, finished_at=_now(), capabilities=list(_CAPABILITIES.get() or []),
+                    graph_definitions=list(_GRAPHS.get() or []))
+    if error is not None:
+        terminal.update(status="cancelled" if isinstance(error, asyncio.CancelledError) else "exception",
+                        exception_type=type(error).__name__)
+        kind = "agentic.exception"
+    else:
+        try:
+            terminal["evidence"] = result.evidence()
+            terminal["status"] = terminal["evidence"].get("status")
+        except Exception as exception:
+            export_error = exception
+            terminal.update(status="evidence_export_failed", exception_type=type(exception).__name__)
+        kind = "agentic.result"
+    try:
+        wallet.record(kind, terminal, record_id=uuid5(call_id, "finished"))
+    except Exception as storage_error:
+        if error is not None:
+            log.exception("S3 could not save the terminal event for %s; preserving the original exception", call_id)
+            if hasattr(error, "add_note"):
+                error.add_note("Agentic Wallet could not save the terminal evidence in S3.")
+            return
+        raise RecordingError(
+            "Execution finished, but S3 could not save its evidence. The result is available in this exception.result; do not rerun business work blindly.",
+            stage="finish", result=result,
+        ) from storage_error
+    if export_error is not None:
+        raise RecordingError("Execution finished, but evidence export failed.", stage="export", result=result) from export_error
+
+
+def _sync(original):
+    @functools.wraps(original)
+    def run(self, *args, **kwargs):
+        if _ACTIVE.get():
+            _capture_capabilities(self)
+            return original(self, *args, **kwargs)
+        wallet = _WALLET_FACTORY()
+        if wallet is None:
+            return original(self, *args, **kwargs)
+        token = _ACTIVE.set(True)
+        capabilities_token = _CAPABILITIES.set([])
+        graphs_token = _GRAPHS.set([])
+        try:
+            _capture_capabilities(self)
+            wallet, call_id, payload = _begin(self, "run", wallet)
+            try:
+                result = original(self, *args, **kwargs)
+            except BaseException as error:
+                _finish(wallet, call_id, payload, error=error)
+                raise
+            _finish(wallet, call_id, payload, result=result)
+            return result
+        finally:
+            _GRAPHS.reset(graphs_token)
+            _CAPABILITIES.reset(capabilities_token)
+            _ACTIVE.reset(token)
+    return run
+
+
+def _async(original):
+    @functools.wraps(original)
+    async def arun(self, *args, **kwargs):
+        if _ACTIVE.get():
+            _capture_capabilities(self)
+            return await original(self, *args, **kwargs)
+        wallet = _WALLET_FACTORY()
+        if wallet is None:
+            return await original(self, *args, **kwargs)
+        token = _ACTIVE.set(True)
+        capabilities_token = _CAPABILITIES.set([])
+        graphs_token = _GRAPHS.set([])
+        try:
+            _capture_capabilities(self)
+            wallet, call_id, payload = _begin(self, "arun", wallet)
+            try:
+                result = await original(self, *args, **kwargs)
+            except BaseException as error:
+                # Persist cancellation before propagating it; SDK worker threads may continue.
+                _finish(wallet, call_id, payload, error=error)
+                raise
+            await asyncio.to_thread(_finish, wallet, call_id, payload, result=result)
+            return result
+        finally:
+            _GRAPHS.reset(graphs_token)
+            _CAPABILITIES.reset(capabilities_token)
+            _ACTIVE.reset(token)
+    return arun
+
+
+def enable(*, wallet=None, wallet_factory=None):
+    """Enable once per process; existing/new owners keep their ordinary calls.
+
+    Supply an independent wallet or a factory that resolves the current wallet.
+    SDK import/version validation occurs here, never on importing agentic_wallet.
+    """
+    global _WALLET_FACTORY
+    if wallet is not None and wallet_factory is not None:
+        raise ValueError("Supply wallet or wallet_factory, not both.")
+    with _LOCK:
+        if _ORIGINALS:
+            raise RuntimeError("Agentic Wallet instrumentation is already enabled; disable before reconfiguration.")
+        if version("agentic-systems") != "2.1.9":
+            raise RuntimeError("This adapter requires Agentic Systems 2.1.9.")
+        import agentic_systems as sdk
+        import sys
+        legacy = sys.modules.get("ada_wallet.integrations.agentic_systems")
+        if legacy is not None and legacy.status()["enabled"]:
+            raise RuntimeError("ada_wallet capture is still active. Remove its startup hook if installed and restart the kernel before activating agentic_wallet.")
+        candidates = []
+        for cls in (sdk.Agent, sdk.System, sdk.Environment):
+            for method in ("run", "arun"):
+                original = getattr(cls, method)
+                expected = ("self", "timeout_s") if cls is sdk.Environment else ("self", "input", "timeout_s")
+                if tuple(inspect.signature(original).parameters) != expected:
+                    raise RuntimeError(f"Unsupported SDK signature: {cls.__name__}.{method}")
+                if inspect.iscoroutinefunction(original) != (method == "arun"):
+                    raise RuntimeError("Unexpected SDK execution protocol.")
+                candidates.append((cls, method, original, cls.__dict__.get(method)))
+        if wallet_factory is None:
+            if wallet is None:
+                raise ValueError("wallet or wallet_factory is required.")
+            wallet_factory = lambda: wallet
+        _WALLET_FACTORY = wallet_factory
+        for cls, method, original, local in candidates:
+            wrapped = _async(original) if method == "arun" else _sync(original)
+            setattr(cls, method, wrapped)
+            _ORIGINALS[(cls, method)] = (local, wrapped)
+    return status()
+
+
+def disable():
+    """Call only when no instrumented runs are active."""
+    global _WALLET_FACTORY
+    with _LOCK:
+        for (cls, method), (local, wrapped) in list(_ORIGINALS.items()):
+            if cls.__dict__.get(method) is not wrapped:
+                raise RuntimeError("Another integration changed the instrumented method.")
+        for (cls, method), (local, wrapped) in reversed(list(_ORIGINALS.items())):
+            if local is None:
+                delattr(cls, method)
+            else:
+                setattr(cls, method, local)
+        _ORIGINALS.clear()
+        _WALLET_FACTORY = None
+
+
+def status():
+    return {"enabled": bool(_ORIGINALS), "sdk_version": "2.1.9", "methods": len(_ORIGINALS)}

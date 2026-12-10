@@ -1,0 +1,299 @@
+"""Native Agentic Systems wallet: process capture, scoped capture and snapshot queries."""
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from threading import RLock
+from zoneinfo import ZoneInfo
+import json
+import os
+import sysconfig
+
+from ._storage import S3Store, _ada_identity
+from ._reports import History, Execution, ExecutionSummary, Usage, Status, metrics, walk
+from .errors import ConfigurationError, ScopeChangedError, CaptureError, ReadOnlyError, NotFoundError
+
+_LOCK = RLock()
+_PROCESS = None
+_BLOCK = ContextVar("agentic_wallet_capture_scope", default=None)
+
+
+def _config_path():
+    return Path(os.environ.get("AGENTIC_WALLET_CONFIG", Path.home() / ".config/agentic_wallet/config.json"))
+
+
+def _settings(s3=None, timezone=None):
+    config = {}
+    path = _config_path()
+    if path.exists():
+        try:
+            config = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as error:
+            raise ConfigurationError(f"Cannot read wallet configuration: {path}") from error
+    if not isinstance(config, dict):
+        raise ConfigurationError("Wallet configuration must be an object")
+    location = s3 or os.environ.get("AGENTIC_WALLET_S3") or config.get("s3")
+    if not location:
+        # Read the recognized old prefix without rewriting data or importing the old library.
+        legacy = Path(sysconfig.get_path("purelib")) / "ada_wallet_startup.json"
+        if legacy.exists():
+            try:
+                location = json.loads(legacy.read_text()).get("base_uri")
+            except (OSError, ValueError):
+                pass
+    if not location:
+        raise ConfigurationError("S3 is not configured. Use agentic_wallet.configure(s3='s3://bucket/prefix/') once, or pass s3= to activate/open.")
+    zone = timezone or config.get("timezone", "America/Mexico_City")
+    try:
+        ZoneInfo(zone)
+    except (ValueError, KeyError, TypeError) as error:
+        raise ConfigurationError(f"Invalid timezone: {zone!r}") from error
+    return location, zone
+
+
+def configure(*, s3, timezone="America/Mexico_City"):
+    """Persist destination/timezone only; never persist credentials or a person's ID."""
+    from ._storage import _s3_location
+    _s3_location(s3)
+    ZoneInfo(timezone)
+    path = _config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # Atomic replacement: readers never see partially written JSON.
+    from uuid import uuid4
+    temporary = path.with_name(path.name + "." + str(uuid4()) + ".tmp")
+    temporary.write_text(json.dumps({"s3": s3, "timezone": timezone}, indent=2), encoding="utf-8")
+    temporary.replace(path)
+    return path
+
+
+@dataclass(frozen=True)
+class Identity:
+    person: str
+    domain: str
+    space: str
+    source: str
+
+
+@dataclass(frozen=True)
+class RecordReceipt:
+    id: str
+    uri: str
+    status: str = "stored"
+
+
+@dataclass
+class _Lease:
+    wallet: object
+    active: bool = True
+
+
+class Wallet:
+    """Create through activate(), open() or capture(); scope is fixed for this handle."""
+    def __init__(self, store, *, writable, timezone):
+        self._store = store
+        self._writable = writable
+        self.timezone = timezone
+        self._lease = None
+        self.identity = Identity(store.employee_id, store._domain_id, store.space_id, store.identity_source)
+        self.location = store.user_uri
+
+    def _validate_scope(self):
+        person, _, domain, space = _ada_identity(self._store._session)
+        if (person, domain, space) != (self.identity.person, self.identity.domain, self.identity.space):
+            raise ScopeChangedError("ADA identity/Space changed. Open a new wallet handle; existing activity was not moved.")
+
+    def status(self):
+        active = (_PROCESS is self) or (self._lease is not None and self._lease.active)
+        return Status({"Persona": self.identity.person, "Space": self.identity.space,
+                       "Identidad": self.identity.source, "Destino S3": self.location,
+                       "Modo": "lectura y escritura" if self._writable else "solo lectura",
+                       "Captura": "Agentic Systems · activa" if active else "inactiva",
+                       "Alcance": "proceso actual" if _PROCESS is self else "bloque" if active else "consultas"})
+
+    def deactivate(self):
+        """Stop admitting new roots for this handle; in-flight roots retain their recorder."""
+        global _PROCESS
+        with _LOCK:
+            if _PROCESS is self:
+                _PROCESS = None
+            if self._lease is not None:
+                self._lease.active = False
+
+    def _events(self):
+        self._validate_scope()
+        events = []
+        for kind in ("agentic.started", "agentic.result", "agentic.exception"):
+            for uri in self._store.list_records(kind):
+                record = self._store.read(uri)
+                events.append({"uri": uri, "kind": kind, "recorded_at": record.recorded_at.isoformat(),
+                               "record_id": str(record.record_id), "payload": record.payload})
+        closed = {e["payload"].get("call_id") for e in events if e["kind"] != "agentic.started"}
+        unique = {}
+        children = set()
+        for event in events:
+            payload = event["payload"]; evidence = payload.get("evidence") or {}
+            children.update(n.get("execution_id") for child in evidence.get("children") or [] for n in walk(child))
+            if event["kind"] == "agentic.started" and payload.get("call_id") in closed:
+                continue
+            key = evidence.get("execution_id") or payload.get("call_id") or event["record_id"]
+            if key not in unique or (payload.get("owner_name") and not unique[key]["payload"].get("owner_name")):
+                unique[key] = event
+        # A separately saved child is not an extra root when its parent evidence exists.
+        events = [e for key,e in unique.items() if key not in children]
+        return sorted(events, key=lambda e: (e["payload"].get("started_at") or e["recorded_at"], e["record_id"]), reverse=True)
+
+    @staticmethod
+    def _summary(event):
+        p = event["payload"]; ev = p.get("evidence") or {}; meta = ev.get("meta") or {}
+        return ExecutionSummary(
+            id=ev.get("execution_id") or p.get("call_id") or event["record_id"],
+            name=p.get("owner_name") or p.get("system_name") or meta.get("name") or "sin nombre",
+            kind=p.get("owner_kind") or meta.get("kind"),
+            status="incomplete" if event["kind"] == "agentic.started" else p.get("status") or ev.get("status"),
+            started_at=p.get("started_at") or event["recorded_at"], finished_at=p.get("finished_at"),
+            source=event["uri"], **metrics(ev))
+
+    def _time(self, value):
+        if value is None:
+            return None
+        if isinstance(value, str):
+            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if not isinstance(value, datetime):
+            raise TypeError("Dates must be ISO strings or datetime values")
+        return value.replace(tzinfo=ZoneInfo(self.timezone)) if value.tzinfo is None else value
+
+    def _selected(self, *, name=None, status=None, since=None, until=None):
+        start, end = self._time(since), self._time(until)
+        if start is not None and end is not None and start >= end:
+            raise ValueError("since must be earlier than until (exclusive)")
+        selected = []
+        for event in self._events():
+            item = self._summary(event); when = self._time(item.started_at)
+            if name is not None and item.name != name: continue
+            if status is not None and item.status != status: continue
+            if start is not None and when < start: continue
+            if end is not None and when >= end: continue
+            selected.append((item, event))
+        return selected
+
+    def history(self, *, limit=20, name=None, status=None, since=None, until=None):
+        if type(limit) is not int or limit < 1:
+            raise ValueError("limit must be a positive integer")
+        return History([item for item,_ in self._selected(name=name, status=status, since=since, until=until)],
+                       timezone=self.timezone, limit=limit)
+
+    def execution(self, execution_id):
+        for event in self._events():
+            if self._summary(event).id == execution_id:
+                return Execution(self._summary(event), event["payload"])
+            # Nested IDs are addressable too, but history/usage default to roots only.
+            root = event["payload"].get("evidence") or {}
+            for child in walk(root):
+                if child.get("execution_id") == execution_id:
+                    payload = dict(event["payload"], evidence=child,
+                                   owner_name=(child.get("meta") or {}).get("name", "participante"),
+                                   owner_kind=(child.get("meta") or {}).get("kind"), status=child.get("status"))
+                    return Execution(self._summary(dict(event, payload=payload)), payload)
+        raise NotFoundError(f"Execution not found in this person/Space: {execution_id}")
+
+    def usage(self, *, run_id=None, run_ids=None, since=None, until=None, group_by=None):
+        if run_id is not None and run_ids is not None:
+            raise ValueError("Use run_id or run_ids, not both")
+        if group_by not in {None, "name", "day"}:
+            raise ValueError("group_by must be 'name' or 'day'")
+        if run_ids is not None and isinstance(run_ids, str):
+            raise TypeError("run_ids must be a collection of execution identifiers, not a string")
+        selected = self._selected(since=since, until=until)
+        ids = {run_id} if run_id is not None else set(run_ids) if run_ids is not None else None
+        if ids is not None:
+            present = {item.id for item,_ in selected}
+            missing = ids - present
+            if missing:
+                raise NotFoundError(f"Root executions not found within this query: {sorted(missing)}")
+            selected = [(item,event) for item,event in selected if item.id in ids]
+        scope = "todo mi histórico · persona/Space"
+        if ids is not None:
+            scope = f"selección explícita · {len(ids)} ejecuciones raíz"
+        if since is not None or until is not None:
+            scope += f" · [{since or 'inicio'}, {until or 'actualidad'})"
+        reservations = {}
+        if ids is None and since is None and until is None:
+            for uri in self._store.list_records("wallet.attempt"):
+                payload = self._store.read(uri).payload
+                reservations[payload["name"]] = reservations.get(payload["name"], 0) + 1
+        return Usage([item for item,_ in selected], scope=scope, group_by=group_by,
+                     reservations=reservations, timezone=self.timezone)
+
+    def monitor(self, *, port=8767, base_url=None):
+        """Launch this library's read-only Streamlit dashboard and return its proxy link."""
+        from .monitor import launch
+        return launch(self, port=port, base_url=base_url)
+
+    def record(self, *, kind, payload, source_ref=None):
+        if not self._writable:
+            raise ReadOnlyError("This wallet was opened read-only. Use activate() to enable writes.")
+        self._validate_scope()
+        uri = self._store.record(kind, payload, source_ref=source_ref)
+        return RecordReceipt(id=uri.rsplit("/", 1)[-1].removesuffix(".json"), uri=uri)
+
+
+def _new_wallet(*, s3=None, session=None, timezone=None, writable=False):
+    location, zone = _settings(s3, timezone)
+    return Wallet(S3Store(location, session=session), writable=writable, timezone=zone)
+
+
+def open(*, s3=None, session=None, timezone=None):
+    """Resolve the current ADA scope and open snapshots without enabling capture."""
+    return _new_wallet(s3=s3, session=session, timezone=timezone)
+
+
+def _recorder():
+    lease = _BLOCK.get()
+    wallet = lease.wallet if lease is not None and lease.active else None
+    if lease is None:
+        wallet = _PROCESS
+    if wallet is not None:
+        wallet._validate_scope()
+        return wallet._store
+    return None
+
+
+def _enable():
+    from .integrations.agentic_systems import status, enable
+    if not status()["enabled"]:
+        try:
+            enable(wallet_factory=_recorder)
+        except Exception as error:
+            raise CaptureError(str(error)) from error
+
+
+def activate(*, s3=None, session=None, timezone=None):
+    """Capture subsequent Agent/System/Environment run/arun roots in this process."""
+    global _PROCESS
+    with _LOCK:
+        wallet = _new_wallet(s3=s3, session=session, timezone=timezone, writable=True)
+        if _PROCESS is not None:
+            if _PROCESS.location != wallet.location or _PROCESS.timezone != wallet.timezone or (session is not None and session is not _PROCESS._store._session):
+                raise ConfigurationError("Another wallet is already active. Deactivate it before changing configuration.")
+            return _PROCESS
+        _enable()
+        _PROCESS = wallet
+    wallet.status().show()
+    return wallet
+
+
+@contextmanager
+def capture(*, s3=None, session=None, timezone=None):
+    """Capture roots started in this context; descendants retain the root's recorder."""
+    wallet = _new_wallet(s3=s3, session=session, timezone=timezone, writable=True)
+    with _LOCK:
+        _enable()
+    lease = _Lease(wallet)
+    wallet._lease = lease
+    token = _BLOCK.set(lease)
+    try:
+        yield wallet
+    finally:
+        lease.active = False
+        _BLOCK.reset(token)

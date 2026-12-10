@@ -1,0 +1,15 @@
+.venv*/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+release-dist/
+.pytest_cache/
+.env
+.pypirc
+.review-tmp/
+*-review.log
+offline-review.log
+package-review.log
+Agentic_Systems_Wallet_1.4.2/validation/simulated-execution.ipynb
+Agentic_Systems_Wallet_1.4.2/validation/history-only.ipynb

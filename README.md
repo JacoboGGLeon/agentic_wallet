@@ -59,4 +59,6 @@ la wallet y `agentic-systems==2.1.9`, además de permisos STS/S3 y los metadatos
 de Studio. Instalar el paquete no concede estos permisos.
 
 Consulta la revisión en `REVIEW.md` y los pasos pendientes en `RELEASING.md`.
-La documentación completa y el notebook están en `Agentic_Systems_Wallet_1.4.2`.
+El repositorio público contiene la biblioteca y pruebas sintéticas de API.
+El notebook original, los wheels y las evidencias históricas se conservan
+localmente y no forman parte de esta subida pública.

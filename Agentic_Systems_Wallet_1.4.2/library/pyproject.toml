@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentic-wallet"
+version = "1.2.1"
+description = "Native Agentic Systems wallet with automatic ADA person/Space S3 capture and Rich queries"
+requires-python = ">=3.11"
+dependencies = ["agentic-systems==2.1.9", "boto3>=1.36,<2", "pydantic>=2,<3", "rich>=15,<16"]
+readme = "README.md"
+
+[project.optional-dependencies]
+monitor = ["streamlit>=1.50,<2"]
+
+[project.scripts]
+agentic-wallet = "agentic_wallet.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["agentic_wallet*"]
+
+[tool.setuptools.package-data]
+agentic_wallet = ["assets/*.png"]
