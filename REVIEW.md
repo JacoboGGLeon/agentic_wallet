@@ -8,6 +8,11 @@ cierre. CHANGELOG.md describe el comportamiento de la nueva versión.
 El resto de este documento conserva la revisión histórica del wheel 1.2.1;
 sus resultados y límites no deben atribuirse al wheel nuevo.
 
+Publicación 1.2.2 completada en PyPI mediante Trusted Publishing desde el commit
+1db140304f111fe99871fc935739a88e665e9ca3. Las seis combinaciones de CI pasaron,
+con las 15 pruebas de API y ocho regresiones en cada una. Las seis pruebas de
+dashboard también pasaron localmente contra el wheel 1.2.2.
+
 Fecha local: 9 de diciembre de 2026. Destino solicitado:
 `JacoboGGLeon/agentic_wallet`, público, licencia MIT.
 
@@ -68,14 +73,15 @@ Se reprodujo con evidence.data=False: output devuelve None.
 Corrección propuesta: seleccionar por presencia o por `is not None`, según el
 contrato del SDK, y cubrir estos valores en exportación y visualización.
 
-Ejecutar las cuatro reproducciones:
+Las reproducciones originales se ejecutaron mediante el comando siguiente;
+ahora este archivo comprueba el comportamiento corregido:
 
 ```bash
 python review_checks.py
 ```
 
-Estas comprobaciones afirman el comportamiento defectuoso del wheel original;
-no son pruebas de regresión que deban mantenerse verdes después de corregirlo.
+La versión inicial afirmaba el comportamiento defectuoso del wheel original.
+Fue reemplazada por las ocho pruebas de regresión de la versión 1.2.2.
 
 ## Mejoras importantes antes de crecer
 
@@ -112,9 +118,9 @@ La dependencia exacta del SDK es coherente con el adaptador, que también exige
 2.1.9 y valida seis firmas. Publicar la wallet no elimina esa restricción ni
 garantiza que ADA pueda llegar al índice autorizado.
 
-No se ha publicado nada. Antes de PyPI, resolver el hallazgo de ámbito y decidir
-la versión de corrección; no publicar un wheel modificado como si fuera el
-original ni atribuirle las validaciones históricas.
+En ese momento todavía no se había publicado el paquete. Los hallazgos se
+corrigieron posteriormente en 1.2.2 sin sobrescribir el wheel original ni
+atribuir sus validaciones históricas a los nuevos bytes.
 
 ## Validación de esta revisión
 

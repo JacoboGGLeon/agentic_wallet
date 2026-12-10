@@ -1,5 +1,14 @@
 # Publicación de agentic-wallet 1.2.2
 
+Publicada: https://pypi.org/project/agentic-wallet/1.2.2/
+
+Ejecución de publicación:
+https://github.com/JacoboGGLeon/agentic_wallet/actions/runs/48484889121
+
+Las seis combinaciones de la matriz y el job publish terminaron correctamente.
+El procedimiento siguiente se conserva como referencia para futuras versiones;
+no se debe volver a publicar 1.2.2.
+
 GitHub: https://github.com/JacoboGGLeon/agentic_wallet (público, MIT).
 Distribución PyPI: `agentic-wallet`. Import Python: `agentic_wallet`.
 

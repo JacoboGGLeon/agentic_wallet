@@ -1,0 +1,18 @@
+{
+  "version": "1.2.2",
+  "release_commit": "1db140304f111fe99871fc935739a88e665e9ca3",
+  "workflow": "https://github.com/JacoboGGLeon/agentic_wallet/actions/runs/48484889121",
+  "pypi": "https://pypi.org/project/agentic-wallet/1.2.2/",
+  "sha256": {
+    "agentic_wallet-1.2.2-py3-none-any.whl": "4c6d6b3ce07791726f3715d9675b541114d9e23d6e9e04cbc5ac65d3cfecd33b",
+    "agentic_wallet-1.2.2.tar.gz": "3150561f238bf5dd8f030bcaa26ffc84b95e878087db1d9c51060984b2f3d889"
+  },
+  "published_wheel_matches_source_files": 13,
+  "clean_pypi_install_with_monitor": true,
+  "ci_matrix_passed": 6,
+  "native_api_tests_per_ci_job": 15,
+  "regression_tests_per_ci_job": 8,
+  "local_dashboard_tests_passed": 6,
+  "live_ada_aws_permissions": "not tested",
+  "clean_pypi_regression_tests_passed": 8
+}

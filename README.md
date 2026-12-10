@@ -35,7 +35,7 @@ paquete sin cambiar de directorio. La biblioteca permanece en
 `Agentic_Systems_Wallet_1.4.2/library/agentic_wallet`.
 La carpeta del bundle original es 1.4.2; la versión actual del paquete es 1.2.2.
 
-## Instalación en ADA después de publicar en PyPI
+## Instalación en ADA desde PyPI
 
 En el kernel de destino:
 
@@ -53,12 +53,12 @@ wallet = agentic_wallet.activate()
 wallet.history()
 ```
 
-Este comando de PyPI es el objetivo de publicación; el paquete aún no se ha
-publicado desde este chat. ADA necesita acceso al índice autorizado que aloje
+La versión 1.2.2 está publicada en https://pypi.org/project/agentic-wallet/1.2.2/.
+ADA necesita acceso al índice autorizado que aloje
 la wallet y `agentic-systems==2.1.9`, además de permisos STS/S3 y los metadatos
 de Studio. Instalar el paquete no concede estos permisos.
 
-Consulta la revisión en `REVIEW.md` y los pasos pendientes en `RELEASING.md`.
+Consulta la revisión en `REVIEW.md` y el procedimiento de publicación en `RELEASING.md`.
 El repositorio público contiene la biblioteca y pruebas sintéticas de API.
 El notebook original, los wheels y las evidencias históricas se conservan
 localmente y no forman parte de esta subida pública.
