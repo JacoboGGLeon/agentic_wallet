@@ -1,4 +1,22 @@
-# Publicación de agentic-wallet 1.2.2
+# Publicación de agentic-wallet 1.3.0
+
+Publicada y verificada: https://pypi.org/project/agentic-wallet/1.3.0/
+
+Workflow: https://github.com/JacoboGGLeon/agentic_wallet/actions/runs/49417964090
+
+La matriz de seis combinaciones, la integración y la publicación pasaron.
+Se verificaron hashes e instalación limpia desde PyPI. Los 67 casos unitarios
+también pasaron contra esa instalación. El informe RELEASE-1.3.0.json registra
+los artefactos, commit y alcance de las verificaciones. No volver a publicar 1.3.0.
+
+La suite completa local pasó 70 casos de pytest, con 90 % de cobertura combinada.
+Para futuras versiones, ejecutar la CI reutilizable completa: 67 casos por
+combinación Linux/Windows y Python 3.11/3.12/3.14, más las tres integraciones
+en Linux. Promover únicamente los artefactos construidos en ese mismo workflow.
+
+## Historial: publicación 1.2.2
+
+El procedimiento que sigue documenta la publicación histórica de 1.2.2.
 
 Publicada: https://pypi.org/project/agentic-wallet/1.2.2/
 

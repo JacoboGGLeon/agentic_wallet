@@ -1,5 +1,9 @@
 # Pruebas con pytest
 
+Ejecuta estos comandos en un checkout del repositorio de GitHub. El extra
+`test` instala dependencias de prueba; no copia la suite al directorio de trabajo.
+El bundle ADA es de ejecución. La suite y sus fixtures están en el repositorio.
+
 Construir e instalar el wheel (no usar imports desde las fuentes):
 
 ```bash

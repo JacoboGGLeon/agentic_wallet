@@ -53,7 +53,7 @@ wallet = agentic_wallet.activate()
 wallet.history()
 ```
 
-Publicación de destino: https://pypi.org/project/agentic-wallet/1.3.0/.
+Publicada y verificada: https://pypi.org/project/agentic-wallet/1.3.0/.
 ADA necesita acceso al índice autorizado que aloje
 la wallet y `agentic-systems==2.1.9`, además de permisos STS/S3 y los metadatos
 de Studio. Instalar el paquete no concede estos permisos.
