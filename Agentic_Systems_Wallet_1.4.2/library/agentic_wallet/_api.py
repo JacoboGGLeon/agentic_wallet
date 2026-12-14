@@ -11,6 +11,7 @@ import os
 import sysconfig
 
 from ._storage import S3Store, _ada_identity
+from .budget import Budget
 from ._reports import History, Execution, ExecutionSummary, Usage, Status, metrics, walk
 from .errors import ConfigurationError, ScopeChangedError, CaptureError, ReadOnlyError, NotFoundError
 
@@ -95,6 +96,7 @@ class Wallet:
         self._writable = writable
         self.timezone = timezone
         self._lease = None
+        self._budgets = {}
         self.identity = Identity(store.employee_id, store._domain_id, store.space_id, store.identity_source)
         self.location = store.user_uri
 
@@ -227,6 +229,20 @@ class Wallet:
                 reservations[payload["name"]] = reservations.get(payload["name"], 0) + 1
         return Usage([item for item,_ in selected], scope=scope, group_by=group_by,
                      reservations=reservations, timezone=self.timezone)
+
+    def budget(self, *, name: str, limit: int, session=None, spec: dict | None = None) -> Budget:
+        """Get a persistent request budget, optionally bound to a Bedrock session.
+
+        Repeating the same configuration reuses its handle and transport hook.
+        One budget may protect several sessions; each session has one budget.
+        """
+        from .budget import _get_budget
+        return _get_budget(self, name=name, limit=limit, session=session, spec=spec)
+
+    def detach_budget(self, *, session) -> bool:
+        """Remove this wallet's transport hook; never delete stored reservations."""
+        from .budget import _detach_budget
+        return _detach_budget(self, session)
 
     def monitor(self, *, port=8767, base_url=None):
         """Launch this library's read-only Streamlit dashboard and return its proxy link."""

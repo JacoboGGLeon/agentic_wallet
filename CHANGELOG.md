@@ -1,5 +1,23 @@
 # Cambios
 
+## 1.3.0
+
+- Presupuestos desde `wallet.budget(name=..., limit=..., session=..., spec=...)`.
+- El registro del evento Bedrock pertenece a la biblioteca y no al notebook.
+  Repetir la misma configuración reutiliza el presupuesto y no duplica reservas.
+- Cada sesión tiene un solo presupuesto: los cambios incompatibles se rechazan.
+  `wallet.detach_budget(session=...)` retira únicamente el hook de esa wallet.
+- `remaining()`, `status()` y `check_available(minimum=...)` permiten consultar
+  capacidad y detener el notebook antes de lanzar el agente si está agotada.
+- Los registros y nombres existentes se conservan. La comprobación previa no
+  reserva capacidad: el límite concurrente sigue aplicándose al reservar en S3.
+- La conexión debe hacerse antes de crear clientes/actores con esa sesión;
+  los clientes ya creados conservan su copia anterior de los eventos boto3.
+- `BudgetExceeded` está disponible desde `agentic_wallet`, sin submódulos.
+
+La publicación se valida con pytest sobre el wheel instalado. Los informes de
+presupuesto son snapshots inmutables con campos estables para exportación.
+
 ## 1.2.2
 
 - El presupuesto conserva y valida el ámbito del Wallet al crear, consultar y

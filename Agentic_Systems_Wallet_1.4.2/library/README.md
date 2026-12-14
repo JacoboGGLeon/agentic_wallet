@@ -2,16 +2,39 @@
 
 Native Agentic Systems 2.1.9 wallet. S3 by automatically resolved ADA person/domain/Space; no SQLite.
 
+## Unified budget API (1.3.0)
+
+```python
+session = boto3.Session(region_name="us-east-1")
+budget = wallet.budget(name="my-existing-budget", limit=30, session=session,
+                       spec={"model": "amazon.nova-pro-v1:0"})
+budget.status()
+budget.check_available()
+```
+
+Configure the budget before creating clients or actors from that session.
+Each Bedrock transport attempt (including retries/failures) reserves once in S3.
+Repeated compatible configuration returns the same handle; it does not reset
+the limit or add a second hook. Another budget/wallet cannot silently replace
+the session's binding. Detach explicitly with `wallet.detach_budget(session=session)`.
+Detaching never deletes reservations; capture deactivation does not detach budgets.
+`budget.remaining()` and `budget.status()` are read-only snapshots. Preflight is
+not a capacity reservation; concurrent work may still exhaust the budget later.
+Read-only wallets reject budget creation. The previous RequestBudget import
+remains compatible, but examples use the Wallet object as their entry point.
+
+The public grammar is documented in API.md in the source repository.
+
 Version 1.2.2 fixes budget scope validation, asynchronous recording I/O,
 chronological ordering across timezones and preservation of falsy JSON outputs.
 
 Install from PyPI after release:
 
 ```bash
-python -m pip install 'agentic-wallet[monitor]==1.2.2'
+python -m pip install 'agentic-wallet[monitor]==1.3.0'
 ```
 
-In an ADA notebook use `%pip install 'agentic-wallet[monitor]==1.2.2'` and restart
+In an ADA notebook use `%pip install 'agentic-wallet[monitor]==1.3.0'` and restart
 the kernel. ADA must be able to reach its authorized package index and provide
 STS/S3 permissions and Studio metadata. Installation does not grant permissions.
 

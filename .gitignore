@@ -11,5 +11,9 @@ release-dist/
 *-review.log
 offline-review.log
 package-review.log
+.coverage*
+htmlcov/
+test-results/
+playwright-report/
 Agentic_Systems_Wallet_1.4.2/validation/simulated-execution.ipynb
 Agentic_Systems_Wallet_1.4.2/validation/history-only.ipynb

@@ -92,6 +92,34 @@ class Report:
 
 
 @dataclass(frozen=True)
+class BudgetStatus(Report):
+    """Immutable budget snapshot; stable machine keys, localized display."""
+    id: str
+    name: str
+    limit: int
+    used: int
+
+    @property
+    def remaining(self) -> int:
+        return self.limit - self.used
+
+    @property
+    def exhausted(self) -> bool:
+        return self.remaining == 0
+
+    def to_dict(self):
+        return {**asdict(self), "remaining": self.remaining, "exhausted": self.exhausted}
+
+    def _render(self, view):
+        if view != "summary":
+            raise ValueError("BudgetStatus supports only view='summary'")
+        return rich_table("Presupuesto · " + self.name, [{
+            "Límite": self.limit, "Usados": self.used, "Disponibles": self.remaining,
+            "Agotado": "Sí" if self.exhausted else "No",
+        }])
+
+
+@dataclass(frozen=True)
 class ExecutionSummary:
     id: str
     name: str

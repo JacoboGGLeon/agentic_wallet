@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agentic-wallet"
-version = "1.2.2"
+version = "1.3.0"
 description = "Native Agentic Systems wallet with automatic ADA person/Space S3 capture and Rich queries"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -14,6 +14,7 @@ dependencies = ["agentic-systems==2.1.9", "boto3>=1.36,<2", "pydantic>=2,<3", "r
 
 [project.optional-dependencies]
 monitor = ["streamlit>=1.50,<2"]
+test = ["pytest>=8,<10", "pytest-cov>=6,<8", "nbformat>=5,<6", "nbclient>=0.10,<1", "ipykernel>=6,<8", "playwright>=1.50,<2", "portalocker>=3,<5; sys_platform == 'win32'"]
 
 [project.urls]
 Repository = "https://github.com/JacoboGGLeon/agentic_wallet"
@@ -28,3 +29,14 @@ include = ["agentic_wallet*"]
 
 [tool.setuptools.package-data]
 agentic_wallet = ["assets/*.png"]
+
+[tool.pytest.ini_options]
+testpaths = ["Agentic_Systems_Wallet_1.4.2/tests"]
+addopts = "-ra"
+markers = ["integration: notebook and dashboard in isolated processes", "browser: real Chromium with the local HTTP/WebSocket proxy"]
+
+[tool.coverage.run]
+source = ["agentic_wallet"]
+
+[tool.coverage.report]
+show_missing = true
