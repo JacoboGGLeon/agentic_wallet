@@ -1,5 +1,6 @@
 """Pytest integration entry points; isolate global AWS/UI instrumentation."""
 import json
+import importlib.util
 import os
 from pathlib import Path
 import subprocess
@@ -28,6 +29,7 @@ def walkthrough(tmp_path_factory):
     coverage_dir = ROOT / 'test-results/subprocess-coverage'
     coverage_dir.mkdir(parents=True, exist_ok=True)
     env.update(COVERAGE_PROCESS_START=str(ROOT / 'coverage.ini'),
+               AGENTIC_WALLET_SOURCE=str(Path(importlib.util.find_spec('agentic_wallet').origin).parent),
                COVERAGE_FILE=str(coverage_dir / '.coverage'),
                PYTHONPATH=os.pathsep.join([str(bootstrap), env.get('PYTHONPATH', '')]))
     run([sys.executable, str(TESTS / 'validate_notebook.py')], env, work / 'notebook.log')
