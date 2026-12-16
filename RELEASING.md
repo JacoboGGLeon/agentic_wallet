@@ -1,9 +1,11 @@
-# Release 1.4.0 preparation
+# Release 1.4.0
 
-Prepared stable version, not yet published. Requires agentic-systems==2.1.10.
+Version 1.4.0 requires agentic-systems==2.1.10. Publication identity is recorded
+in the versioned GitHub release manifest and CI evidence.
 Publish Agentic Systems first, using its reviewed exact-main-commit quality,
 mutation and sealed-artifact promotion gates. Wallet CI tests this pair using a
-pinned SDK source commit until its distribution is available on PyPI.
+pinned SDK release source commit, then verifies that the published dependency
+has the same executable payload.
 
 Require the complete Windows/Linux Python matrix and the Linux notebook,
 Streamlit and browser integration job. Publish only the exact artifacts built by

@@ -1,4 +1,4 @@
-# API pública — agentic-wallet 1.4.0 (candidato)
+# API pública — agentic-wallet 1.4.0
 
 La API de 1.3.0 se conserva. Las entradas `configure`, `activate`, `open` y
 `capture` aceptan ahora `path=` como alternativa excluyente a `s3=`. `session=`

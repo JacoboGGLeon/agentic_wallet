@@ -13,8 +13,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: JacoboGGLeon/agentic_systems
-          # Reviewed release-preparation source; do not resolve a moving branch.
-          ref: 7edc06f32bc73db002c8f6c8147e96c083117e49
+          # Version-matched release source; do not resolve a moving branch.
+          ref: dcc9c35c5e8310dc9f09c03461e05066d421f442
           path: sdk-input
       - uses: actions/setup-python@v5
         with:

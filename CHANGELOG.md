@@ -1,6 +1,6 @@
 # Cambios
 
-## 1.4.0 — preparada para release, no publicada
+## 1.4.0
 
 - SDK fijado a Agentic Systems 2.1.10 con evidencia de cada retry.
 - Captura de compilados ejecutados directamente y Eval independientes como raíces.

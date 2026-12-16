@@ -2,7 +2,7 @@
 
 # agentic_wallet
 
-Native Agentic Systems 2.1.10 wallet. Candidate 1.4.0 supports S3 or local files,
+Native Agentic Systems 2.1.10 wallet. Version 1.4.0 supports S3 or local files,
 ADA, personal SageMaker Studio and local execution. It does not require an
 employee identifier. S3 identity and inference credentials are independent.
 
