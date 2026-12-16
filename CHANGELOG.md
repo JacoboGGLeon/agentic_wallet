@@ -1,5 +1,27 @@
 # Cambios
 
+## 1.4.0rc1 — candidato portable, no publicado
+
+- Identidad de almacenamiento independiente del proveedor/modelo: ADA conserva
+  sus rutas históricas; SageMaker personal admite propietarios sin matrícula.
+  Fuera de Studio, S3 usa un identificador estable del principal AWS.
+- Un Space compartido sin persona atribuible usa un ámbito de principal/rol,
+  etiquetado como tal, sin afirmar que identifica a una persona.
+- Almacenamiento local con `path=`, sin credenciales AWS ni metadata Studio,
+  con publicación atómica y bloqueo entre procesos para reservas concurrentes.
+- `budget.protect(provider=..., endpoint=...)` limita intentos de OpenAI,
+  Ollama y Bedrock IAM/API key mediante sus transportes HTTPX/botocore.
+  El mismo presupuesto puede proteger distintas rutas y proveedores.
+- Captura Agent/System/Environment independiente del mecanismo de autenticación
+  del modelo; sesiones S3 y credenciales de inferencia permanecen separadas.
+- Configuración, CLI y monitor admiten almacenamiento local.
+- Compatibilidad con `wallet.budget(session=...)` de 1.3.0. Combinar el hook
+  de sesión y el guard del mismo presupuesto no duplica las reservas.
+
+Los guards son opt-in y por proceso: deben cubrir toda la vida del trabajo y
+sus workers/streams. Protegen inferencia HTTPX/botocore en las rutas declaradas;
+no son una barrera de red ni un límite monetario. Consultar PORTABILITY.md.
+
 ## 1.3.0
 
 - Presupuestos desde `wallet.budget(name=..., limit=..., session=..., spec=...)`.

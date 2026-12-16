@@ -78,6 +78,9 @@ def launch(wallet,*,port=8767,base_url=None):
         raise RuntimeError("Install the dashboard extra first: pip install 'agentic-wallet[monitor]'")
     wallet._validate_scope()
     url=proxy_url(port,base_url)
+    local_path = getattr(wallet._store, '_root', None)
+    if local_path is not None and base_url is None and not (os.environ.get('JUPYTERHUB_SERVICE_PREFIX') or os.environ.get('JUPYTER_SERVER_BASE_URL')):
+        url = f'http://127.0.0.1:{port}/'
     expected={"location":wallet.location,"person":wallet.identity.person,
               "domain":wallet.identity.domain,"space":wallet.identity.space}
     key=(wallet.location,wallet.timezone,port,url)
@@ -91,8 +94,10 @@ def launch(wallet,*,port=8767,base_url=None):
         log=log_dir/"streamlit.log"
         app=Path(__file__).with_name("_monitor_app.py")
         env=dict(os.environ)
-        env.update(AGENTIC_WALLET_MONITOR_S3=wallet._store._base_uri,
-                   AGENTIC_WALLET_MONITOR_TIMEZONE=wallet.timezone,
+        env.pop('AGENTIC_WALLET_MONITOR_S3', None)
+        env.pop('AGENTIC_WALLET_MONITOR_PATH', None)
+        env['AGENTIC_WALLET_MONITOR_PATH' if local_path is not None else 'AGENTIC_WALLET_MONITOR_S3'] = str(local_path) if local_path is not None else wallet._store._base_uri
+        env.update(AGENTIC_WALLET_MONITOR_TIMEZONE=wallet.timezone,
                    AGENTIC_WALLET_MONITOR_EXPECTED_SCOPE=json.dumps(expected))
         # Use the same interpreter/install. Borrowed sessions/credential objects are not serialized.
         args=[sys.executable,"-m","streamlit","run",str(app),"--server.address=127.0.0.1",

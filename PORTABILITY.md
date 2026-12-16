@@ -1,0 +1,105 @@
+# Wallet portable 1.4.0rc1 (candidato)
+
+La autenticación del proveedor de inferencia, la identidad de almacenamiento y
+la ubicación del histórico son decisiones independientes. Este candidato no
+modifica permisos IAM ni configura modelos o credenciales por el usuario.
+
+| Entorno | Identidad para S3 | Alternativa sin AWS |
+|---|---|---|
+| ADA / Studio con identificador histórico | Persona + dominio + Space; misma ruta de 1.3.x | `path=` |
+| Space privado personal | Propietario Studio, con namespace estable aunque no sea empleado | `path=` |
+| Space compartido sin persona atribuible | Principal AWS/rol, identificado explícitamente como ámbito compartido | `path=` |
+| Local | Principal AWS estable; no requiere metadata Studio | Identidad OS + máquina y permisos del directorio |
+
+Los nombres de persona/rol son namespaces de almacenamiento, no sustituyen
+autorización IAM/ACL. Dos usuarios que comparten un rol pueden compartir el
+namespace de ese rol. Para aislamiento entre personas se necesitan principales
+y permisos separados. Metadata Studio presente pero inválida falla explícitamente;
+no se usa un fallback silencioso a otro ámbito.
+
+## Almacenamiento
+
+```python
+import agentic_wallet
+
+# Local: no requiere STS, IAM ni SageMaker.
+wallet = agentic_wallet.activate(path="./mi-wallet")
+
+# O S3 desde Studio, ADA o un equipo con acceso AWS configurado:
+# wallet = agentic_wallet.activate(s3="s3://mi-bucket/prefijo/", session=sesion_s3)
+```
+
+`s3=` y `path=` son excluyentes. `session=` en activate/open/capture configura
+solo S3. `configure(path=...)` persiste el destino local;
+`agentic-wallet configure --path ./mi-wallet` ofrece lo mismo en CLI.
+`AGENTIC_WALLET_PATH` es la alternativa de entorno a `AGENTIC_WALLET_S3`.
+Un argumento explícito tiene precedencia sobre el entorno/configuración.
+
+El almacenamiento local conserva el mismo envelope de registros. Publica JSON
+completo mediante rename atómico y bloqueo OS; las reservas nunca sobrescriben
+un slot existente. Requiere un sistema de archivos con bloqueo y rename atómico
+fiables; no se certifican carpetas sincronizadas/NFS sin sus propias pruebas.
+
+## Presupuesto independiente del proveedor
+
+```python
+presupuesto = wallet.budget(name="experimento-v1", limit=10)
+
+# Runtime y actor ya configurados con sus credenciales y modelo propios.
+with presupuesto.protect(provider="openai-runtime"):
+    resultado = agente_openai.run("Mi solicitud")
+
+with presupuesto.protect(provider="ollama-runtime", endpoint=OLLAMA_ENDPOINT):
+    resultado = agente_ollama.run("Mi solicitud")
+
+# El mismo guard sirve para Bedrock con IAM o API key.
+with presupuesto.protect(provider="bedrock-runtime"):
+    resultado = agente_bedrock.run("Mi solicitud")
+```
+
+El guard coincide con una ruta de inferencia y reserva antes de cada intento de
+transporte; incluye fallos, reintentos de SDK y redirecciones HTTPX. Usa HTTPX
+para OpenAI/Ollama y botocore para Bedrock. No lee ni exporta keys, headers o
+cuerpos de solicitudes. Los endpoints deben ser URLs sin credenciales/query.
+OpenAI usa `https://api.openai.com/v1` por defecto; Ollama usa
+`http://127.0.0.1:11434`. Para proxies, Ollama cloud u otros endpoints hay que
+declarar `endpoint=` con el mismo valor que usa el runtime. Bedrock sin endpoint
+explícito coincide con los hosts estándar `bedrock-runtime` de AWS.
+
+Para Ollama **local**, elegir un modelo descargado y usar explícitamente
+`endpoint="http://127.0.0.1:11434/v1"` en el runtime y en el guard. Un tag
+`:cloud` puede invocar un servicio remoto aunque se use localhost. Si hay una
+key cloud en el entorno, `api_key="ollama"` es un placeholder local que evita
+heredarla; el servidor local habitual no necesita una API key real.
+
+El guard es **por proceso**, para incluir workers de SDK y clientes construidos
+antes o durante el bloque. Toda inferencia coincidente en ese proceso comparte
+el presupuesto mientras esté activo. No se activa para tráfico de catálogo,
+salud, STS o S3. Otros procesos necesitan su propio bloque, aunque pueden usar
+el mismo presupuesto persistido. Guards anidados del mismo handle no duplican
+cargos; rutas solapadas con presupuestos diferentes se rechazan antes de enviar.
+
+No salir del bloque mientras queden workers/streams activos: un timeout del
+llamador no mata necesariamente al worker. El presupuesto es opt-in, no una
+barrera de red frente a clientes personalizados que eviten esos transportes.
+Reintentos internos de conexión configurados dentro de un transporte HTTPX
+personalizado requieren instrumentación propia; usar sus valores por defecto.
+
+El límite cuenta intentos, no dólares ni tokens. `spec` es metadata y no limita
+modelo/región. La reserva persistida sigue siendo la autoridad concurrente;
+`check_available()` no reserva. La API de 1.3 `session=...` sigue funcionando
+para Bedrock, pero `protect()` también cubre sesiones creadas internamente por
+el runtime y su autenticación API key.
+
+## Captura y autenticación
+
+Activar Wallet y ejecutar Agent/System/Environment conserva captura, lineage,
+consultas y uso con cualquiera de esos proveedores. La API key del modelo no
+concede acceso a S3. Para Bedrock IAM se pasa la sesión de inferencia al runtime;
+para API key se configura el runtime/entorno con esa key. Para OpenAI/Ollama se
+configuran sus endpoints y keys habituales. Nada de ello se guarda en Wallet.
+
+Comprobar `result.ok`, los errores y la evidencia persistida. Una respuesta
+textual puede acompañar `result.data={}`: extraer y validar el ToolEnvelope
+cuando se necesitan datos estructurados, sin inventar un resultado a partir
+del texto. El monitor es de lectura y utiliza el mismo backend del handle.

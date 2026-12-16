@@ -188,6 +188,7 @@ def activity_charts(frame):
 def dashboard():
     try:
         wallet = agentic_wallet.open(s3=os.environ.get("AGENTIC_WALLET_MONITOR_S3"),
+                                     path=os.environ.get("AGENTIC_WALLET_MONITOR_PATH"),
                                      timezone=os.environ.get("AGENTIC_WALLET_MONITOR_TIMEZONE"))
         expected = os.environ.get("AGENTIC_WALLET_MONITOR_EXPECTED_SCOPE")
         if expected:

@@ -2,6 +2,7 @@
 
 import json
 import re
+import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -34,15 +35,30 @@ class WalletRecord(BaseModel):
 
 
 class IdentityError(ValueError):
-    """The AWS session cannot be attributed to an ADA employee."""
+    """The storage principal or execution scope cannot be resolved consistently."""
 
 
 def _ada_identity(session):
-    """Resolve the executing person and Studio space; never guess a shared-space user."""
+    """Resolve storage identity, preserving the historical ADA employee scope.
+
+    Other principals are stable namespaces, not assertions of employee identity.
+    Model credentials are deliberately not involved in this resolution.
+    """
     identity = session.client("sts").get_caller_identity()
     arn = re.fullmatch(r"arn:[a-z0-9-]+:sts::([0-9]{12}):assumed-role/[^/]+/([^/]+)", identity.get("Arn", ""))
-    if not arn or arn[1] != identity.get("Account") or identity.get("UserId", "").partition(":")[2] != arn[2]:
+    account = identity.get("Account", "")
+    principal = identity.get("Arn", "")
+    if not re.fullmatch(r"[0-9]{12}", account) or not principal.startswith("arn:"):
+        raise IdentityError("Expected a consistent AWS storage identity.")
+    if arn and (arn[1] != account or identity.get("UserId", "").partition(":")[2] != arn[2]):
         raise IdentityError("Expected a consistent STS assumed-role identity.")
+    if not _STUDIO_METADATA.exists():
+        # Role identity, unlike its session name, remains stable across refreshes.
+        stable = identity.get("UserId", "").split(":", 1)[0] if arn else principal
+        if not stable:
+            raise IdentityError("AWS storage principal is missing.")
+        person = "aws-" + hashlib.sha256(f"{account}:{stable}".encode()).hexdigest()[:32]
+        return person, "aws_principal", "aws-" + account, "local"
     try:
         metadata = json.loads(_STUDIO_METADATA.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
@@ -50,7 +66,7 @@ def _ada_identity(session):
     if not isinstance(metadata, dict):
         raise IdentityError("Invalid Studio metadata.")
     resource = re.fullmatch(r"arn:[a-z0-9-]+:sagemaker:([^:]+):([0-9]{12}):app/([^/]+)/([^/]+)/([^/]+)/([^/]+)", metadata.get("ResourceArn", ""))
-    if not resource or resource[2] != arn[1]:
+    if not resource or resource[2] != account:
         raise IdentityError("Expected a Studio application ARN in the current AWS account.")
     domain = metadata.get("DomainId") or resource[3]
     if domain != resource[3]:
@@ -60,16 +76,23 @@ def _ada_identity(session):
         space = resource[4]
     if not isinstance(space, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,62}", space) or space != resource[4]:
         raise IdentityError("A Studio Space could not be identified automatically; no records were written.")
-    employee = arn[2] if re.fullmatch(_EMPLOYEE_PATTERN, arn[2]) else None
+    employee = arn[2] if arn and re.fullmatch(_EMPLOYEE_PATTERN, arn[2]) else None
     source = "sts_role_session"
     if employee is None:
         details = session.client("sagemaker", region_name=resource[1]).describe_space(DomainId=domain, SpaceName=space)
-        if details.get("SpaceSharingSettings", {}).get("SharingType") != "Private":
-            raise IdentityError("Shared Space has no attributable STS employee; cannot identify the executing person.")
-        employee = details.get("OwnershipSettings", {}).get("OwnerUserProfileName")
-        source = "private_space_owner"
-    if not isinstance(employee, str) or not re.fullmatch(_EMPLOYEE_PATTERN, employee):
-        raise IdentityError("The ADA session does not identify an employee.")
+        if details.get("SpaceSharingSettings", {}).get("SharingType") == "Private":
+            employee = details.get("OwnershipSettings", {}).get("OwnerUserProfileName")
+            if not isinstance(employee, str) or not employee.strip():
+                raise IdentityError("Private Studio Space has no owner profile.")
+            source = "private_space_owner"
+            if not re.fullmatch(_EMPLOYEE_PATTERN, employee):
+                employee = "studio-" + hashlib.sha256(f"{account}:{domain}:{employee}".encode()).hexdigest()[:32]
+        else:
+            # Shared roles must not be presented as an identified human. Scope
+            # by the actual AWS role and label it explicitly as a principal.
+            stable = identity.get("UserId", "").split(":", 1)[0] if arn else principal
+            employee = "aws-" + hashlib.sha256(f"{account}:{stable}".encode()).hexdigest()[:32]
+            source = "shared_space_principal"
     return employee, source, domain, space
 
 
@@ -102,6 +125,9 @@ class S3Store:
         self._prefix += f"domains/{self._domain_id}/spaces/{self._space_id}/"
         from botocore.config import Config
         self._s3 = session.client("s3", config=Config(connect_timeout=3, read_timeout=5, retries={"total_max_attempts": 2}))
+
+    def resolve_identity(self):
+        return _ada_identity(self._session)
 
     @property
     def employee_id(self) -> str:

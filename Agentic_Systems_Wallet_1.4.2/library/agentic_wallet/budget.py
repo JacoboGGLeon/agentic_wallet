@@ -84,6 +84,15 @@ class Budget:
         return BudgetStatus(id=str(self.budget_id), name=self.name,
                             limit=self.limit, used=self.used())
 
+    def protect(self, *, provider: str, endpoint: str | None = None):
+        """Guard inference attempts for this route across SDK worker threads.
+
+        Supports Bedrock IAM/bearer, OpenAI and Ollama HTTP transports.
+        Credentials remain on the runtime; this only reserves persistent slots.
+        """
+        from ._transport import protect
+        return protect(self, provider=provider, endpoint=endpoint)
+
     def reserve(self) -> str:
         self._validate_scope()
         existing = set(self.wallet.list_records("wallet.attempt"))
@@ -98,7 +107,7 @@ class Budget:
             except ClientError as error:
                 if error.response.get("Error", {}).get("Code") not in _CONFLICTS:
                     raise
-        raise BudgetExceeded(f"S3 request budget {self.name!r} reached its limit of {self.limit} attempts.")
+        raise BudgetExceeded(f"Request budget {self.name!r} reached its limit of {self.limit} attempts.")
 
 
 # Compatibility for existing 1.2.x users; the public entry point is Wallet.budget.
@@ -144,9 +153,11 @@ def _get_budget(owner, *, name, limit, session, spec):
             owner._budgets[name] = budget
         if session is not None and binding is None:
             lease = {"active": True}
-            def reserve_attempt(**_):
+            def reserve_attempt(request=None, **_):
                 if lease["active"]:
                     budget.reserve()
+                    if request is not None:
+                        request._agentic_wallet_reserved = budget
                 # A boto3 before-send handler must return None, not the S3 receipt.
             session.events.register(_EVENT, reserve_attempt, unique_id=_HOOK_ID)
             _BINDINGS[session] = (ref(owner), ref(budget), lease)
