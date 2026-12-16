@@ -12,8 +12,9 @@ Use the public `agentic_wallet` module and one Wallet handle. Distribution name:
 Python 3.11+. Verify installed versions and signatures before executing examples;
 check current PyPI metadata when asked for the latest version. Do not confuse
 the original bundle folder version 1.4.2 with the Python package version.
-The portable candidate is not yet published: install its supplied wheel rather
-than claiming a PyPI 1.4.0rc1 install works. Wallet 1.3.0 lacks path= and protect().
+The portable candidate is published as 1.4.0rc1. Pin this prerelease explicitly
+with `agentic-wallet==1.4.0rc1`, or install its hash-verified supplied wheel.
+Wallet 1.3.0 lacks path= and protect().
 
 This is a Codex/ChatGPT instruction skill, separate from a runtime
 `agentic_systems.skill`. It does not install the library or change credentials.
