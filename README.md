@@ -1,64 +1,32 @@
 # Agentic Wallet
 
-Biblioteca Python de captura y consulta de ejecuciones Agentic Systems en S3,
-con identidad ADA/SageMaker Studio y monitor Streamlit opcional.
+<p align="center"><img src="Agentic_Systems_Wallet_1.4.2/library/agentic_wallet/assets/agentic-systems-wallet.png" alt="Agentic Wallet" width="320"></p>
 
-Repositorio: https://github.com/JacoboGGLeon/agentic_wallet
-
-Nombre de distribución para PyPI: `agentic-wallet`. Import Python: `agentic_wallet`.
-La versión 1.3.0 incorpora presupuestos desde el mismo objeto wallet; consulta API.md y CHANGELOG.md.
-
-## Instalación local desde este repositorio
-
-Python 3.11 o superior:
-
-```bash
-python -m pip install '.[monitor]'
-```
-
-Desde el repositorio publicado en GitHub:
-
-```bash
-python -m pip install 'agentic-wallet[monitor] @ git+https://github.com/JacoboGGLeon/agentic_wallet.git'
-```
-
-Para construir las distribuciones:
-
-```bash
-python -m pip install build twine
-python -m build --outdir release-dist
-python -m twine check release-dist/*
-```
-
-El `pyproject.toml` de la raíz permite instalar desde GitHub y construir el
-paquete sin cambiar de directorio. La biblioteca permanece en
-`Agentic_Systems_Wallet_1.4.2/library/agentic_wallet`.
-La carpeta del bundle original es 1.4.2; la versión actual del paquete es 1.3.0.
-
-## Instalación en ADA desde PyPI
-
-En el kernel de destino:
-
-```python
-%pip install 'agentic-wallet[monitor]==1.3.0'
-```
-
-Reinicia el kernel después de instalar o actualizar. A continuación:
+Portable capture, history and persistent request budgets for Agentic Systems 2.1.9.
+Candidate: **1.4.0rc1**. Python 3.11+. S3 in ADA/SageMaker/local AWS sessions,
+or local files without AWS credentials. Inference identity is separate from storage.
 
 ```python
 import agentic_wallet
-agentic_wallet.configure(s3='s3://TU_BUCKET/TU_PREFIJO/')
-wallet = agentic_wallet.activate()
-# Ejecuta tu Agent/System/Environment como de costumbre.
-wallet.history()
+wallet = agentic_wallet.activate(path="./my-wallet")
+# Or: activate(s3="s3://your-bucket/prefix/", session=storage_session)
+budget = wallet.budget(name="experiment-v1", limit=10)
+with budget.protect(provider="ollama-runtime", endpoint="http://127.0.0.1:11434/v1"):
+    result = actor.run(input_data)
+wallet.deactivate()
 ```
 
-Publicada y verificada: https://pypi.org/project/agentic-wallet/1.3.0/.
-ADA necesita acceso al índice autorizado que aloje
-la wallet y `agentic-systems==2.1.9`, además de permisos STS/S3 y los metadatos
-de Studio. Instalar el paquete no concede estos permisos.
+The actor/runtime is configured separately. Guards support Bedrock IAM/API key,
+OpenAI and Ollama. Failed attempts and SDK retries consume reservations.
+The limit counts requests, not dollars. Keep guards active until workers finish.
 
-Consulta la revisión en `REVIEW.md` y el procedimiento de publicación en `RELEASING.md`.
-El repositorio público contiene la biblioteca y pruebas sintéticas de API.
-El notebook original, los wheels y las evidencias históricas se conservan
-localmente y no forman parte de esta subida pública.
+Install from the supplied candidate wheel; after publication:
+`python -m pip install 'agentic-wallet[monitor]==1.4.0rc1'`.
+
+The [Codex/ChatGPT skill](skills/agentic-wallet/SKILL.md), including its logo,
+is distributed separately; pip does not install it in the assistant's skill directory.
+See [portability](PORTABILITY.md), [API](API.md), [testing](TESTING.md) and [release status](RELEASING.md).
+
+The original bundle directory name 1.4.2 is historical, not the distribution version.
+Corporate ADA access and the complete Agentic Systems grammar suite remain separate
+validation milestones; do not infer them from the package unit tests.

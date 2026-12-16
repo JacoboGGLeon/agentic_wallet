@@ -7,7 +7,9 @@ def main():
     parser = argparse.ArgumentParser(prog="agentic-wallet")
     commands = parser.add_subparsers(dest="command", required=True)
     config = commands.add_parser("configure")
-    config.add_argument("--s3", required=True)
+    destination = config.add_mutually_exclusive_group(required=True)
+    destination.add_argument("--s3")
+    destination.add_argument("--path")
     config.add_argument("--timezone", default="America/Mexico_City")
     commands.add_parser("doctor")
     monitor=commands.add_parser("monitor")
@@ -16,7 +18,8 @@ def main():
     args = parser.parse_args()
     if args.command == "configure":
         from . import configure
-        print(configure(s3=args.s3, timezone=args.timezone))
+        destination = {"s3": args.s3} if args.s3 is not None else {"path": args.path}
+        print(configure(**destination, timezone=args.timezone))
     elif args.command == "monitor":
         from . import open
         handle=open().monitor(port=args.port,base_url=args.base_url)

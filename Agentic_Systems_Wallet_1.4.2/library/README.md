@@ -1,6 +1,28 @@
+<p align="center"><img src="https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/Agentic_Systems_Wallet_1.4.2/library/agentic_wallet/assets/agentic-systems-wallet.png" alt="Agentic Wallet" width="320"></p>
+
 # agentic_wallet
 
-Native Agentic Systems 2.1.9 wallet. S3 by automatically resolved ADA person/domain/Space; no SQLite.
+Native Agentic Systems 2.1.9 wallet. Candidate 1.4.0rc1 supports S3 or local files,
+ADA, personal SageMaker Studio and local execution. It does not require an
+employee identifier. S3 identity and inference credentials are independent.
+
+```python
+import agentic_wallet
+
+wallet = agentic_wallet.activate(path="./my-wallet")
+# Alternatively: activate(s3="s3://bucket/prefix/", session=storage_session)
+budget = wallet.budget(name="experiment-v1", limit=10)
+with budget.protect(provider="openai-runtime"):
+    result = actor.run("My request")
+wallet.deactivate()
+```
+
+`protect` also supports `ollama-runtime` (declare its endpoint) and
+`bedrock-runtime` (IAM or API key). It guards matching inference traffic across
+the current process, so keep the context open until workers finish. The same
+persistent budget can protect multiple providers. It counts attempts, not money.
+Local files need no AWS credentials; S3 still requires its own AWS access.
+Historical ADA paths and the 1.3 session budget API remain compatible.
 
 ## Unified budget API (1.3.0)
 
@@ -81,6 +103,6 @@ Install the same distribution with its `[monitor]` extra. `monitor = wallet.moni
 
 ## Identidad visual
 
-El logotipo de Agentic Systems Wallet proporcionado por el usuario se incluye como PNG original, conservando su transparencia, en `agentic_wallet/assets/agentic-systems-wallet.png`. El monitor lo usa en la barra lateral y como icono. El notebook de ejecución no incluye el logo. El nombre del módulo Python sigue siendo `agentic_wallet`.
+El logotipo de Agentic Systems Wallet proporcionado por el usuario se incluye como PNG original, conservando su transparencia, en `agentic_wallet/assets/agentic-systems-wallet.png`. El monitor lo usa en la barra lateral y como icono. El notebook de ejecuciÃ³n no incluye el logo. El nombre del mÃ³dulo Python sigue siendo `agentic_wallet`.
 
-La revisión visual 1.4.0 organiza el monitor en Resumen, Histórico y Consumo. El detalle ofrece Resultado, Actividad y Datos originales. Los estados se presentan en español; los códigos originales y los datos guardados no cambian. La búsqueda del dashboard admite coincidencias parciales y espacios en lugar de guiones bajos; el filtro `name` de la API Python conserva su coincidencia exacta.
+La revisiÃ³n visual 1.4.0 organiza el monitor en Resumen, HistÃ³rico y Consumo. El detalle ofrece Resultado, Actividad y Datos originales. Los estados se presentan en espaÃ±ol; los cÃ³digos originales y los datos guardados no cambian. La bÃºsqueda del dashboard admite coincidencias parciales y espacios en lugar de guiones bajos; el filtro `name` de la API Python conserva su coincidencia exacta.

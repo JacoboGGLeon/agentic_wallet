@@ -1,4 +1,13 @@
-# API pública — agentic-wallet 1.3.0
+# API pública — agentic-wallet 1.4.0rc1 (candidato)
+
+La API de 1.3.0 se conserva. Las entradas `configure`, `activate`, `open` y
+`capture` aceptan ahora `path=` como alternativa excluyente a `s3=`. `session=`
+configura solo el acceso S3; no es la sesión del proveedor de inferencia.
+
+`budget.protect(provider=..., endpoint=None)` añade un contexto de protección
+de solicitudes para `openai-runtime`, `ollama-runtime` y `bedrock-runtime`
+(IAM o API key). Lee [PORTABILITY.md](PORTABILITY.md) para identidad,
+alcance por proceso, rutas y garantías del contador.
 
 La entrada es `agentic_wallet`. Tras abrir o activar la wallet, las operaciones
 de uso habitual parten de un único objeto `Wallet`. Los argumentos de
