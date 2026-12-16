@@ -65,7 +65,7 @@ class NativeAPI(unittest.TestCase):
         self.assertIs(wallet,aw.activate())
         self.assertEqual(wallet.identity.person,"zz00001")
         self.assertEqual(wallet.identity.space,"space-notebook")
-        self.assertEqual(integration.status()["methods"],6)
+        self.assertEqual(integration.status()["methods"],12)
         sync=[agent.run({"x":4}),system.run({"x":4}),environment().run()]
         async def run():
             return [await agent.arun({"x":4}),await system.arun({"x":4}),await environment().arun()]

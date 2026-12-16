@@ -1,15 +1,15 @@
-# Release 1.4.0rc1
+# Release 1.4.0 preparation
 
-Prerelease candidate, not stable. Publication uses the existing PyPI Trusted Publisher.
-Run the publish workflow only after the CI matrix and Linux integrations pass;
-publish artifacts built in that same workflow. The workflow validates exact version,
-wheel/sdist metadata and artifact names before OIDC publication.
+Prepared stable version, not yet published. Requires agentic-systems==2.1.10.
+Publish Agentic Systems first, using its reviewed exact-main-commit quality,
+mutation and sealed-artifact promotion gates. Wallet CI tests this pair using a
+pinned SDK source commit until its distribution is available on PyPI.
 
-The portable 1.4.0 development wheel previously passed 86 Linux and 83 Windows
-pytest items; local Ollama and personal SageMaker Bedrock/S3 integration were also
-exercised. Those historical results do not certify this rebuilt rc1 wheel.
-The rc1 CI and post-publication clean-install verification are recorded separately.
-The complete Agentic Systems grammar and real corporate ADA access remain pending.
+Require the complete Windows/Linux Python matrix and the Linux notebook,
+Streamlit and browser integration job. Publish only the exact artifacts built by
+that workflow through the existing Trusted Publisher. Never rebuild or overwrite
+an already published version. Keep failed CI attempts and candidate live evidence.
 
-The skill lives in skills/agentic-wallet with its original logo; notebooks and
-skill archives are separate artifacts from the Python wheel.
+The skill in skills/agentic-wallet retains the original logo. Export its versioned
+ZIP as a separate release asset. Corporate ADA validation follows preparation;
+local/personal-Space evidence does not certify corporate permissions or identity.

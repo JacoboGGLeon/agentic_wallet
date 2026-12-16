@@ -190,6 +190,8 @@ class S3Store:
                 return json.dumps(value.model_dump(mode="json", exclude={"recorded_at"}), sort_keys=True)
             if logical(existing) != logical(record):
                 raise error
+        from ._execution_index import index_result
+        index_result(self, uri, kind, record.payload)
         return uri
 
     def read_json(self, uri: str) -> JsonValue:

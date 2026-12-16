@@ -85,7 +85,10 @@ class LocalStore(S3Store):
                     os.replace(temporary, target)
         finally:
             temporary.unlink(missing_ok=True)
-        return target.as_uri()
+        uri = target.as_uri()
+        from ._execution_index import index_result
+        index_result(self, uri, kind, record.payload)
+        return uri
 
     def read_json(self, uri):
         parsed = urlsplit(uri)

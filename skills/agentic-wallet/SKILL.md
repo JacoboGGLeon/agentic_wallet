@@ -8,12 +8,12 @@ metadata:
 # Agentic Wallet
 
 Use the public `agentic_wallet` module and one Wallet handle. Distribution name:
-`agentic-wallet`. This skill targets the Wallet 1.4.0rc1 portable candidate with Agentic Systems 2.1.9,
+`agentic-wallet`. This skill targets the Wallet 1.4.0 portable candidate with Agentic Systems 2.1.10,
 Python 3.11+. Verify installed versions and signatures before executing examples;
 check current PyPI metadata when asked for the latest version. Do not confuse
 the original bundle folder version 1.4.2 with the Python package version.
-The portable candidate is published as 1.4.0rc1. Pin this prerelease explicitly
-with `agentic-wallet==1.4.0rc1`, or install its hash-verified supplied wheel.
+This 1.4.0 candidate is not published. Install its hash-verified supplied
+wheel; do not claim that a PyPI 1.4.0 install is available.
 Wallet 1.3.0 lacks path= and protect().
 
 This is a Codex/ChatGPT instruction skill, separate from a runtime
@@ -24,7 +24,7 @@ This is a Codex/ChatGPT instruction skill, separate from a runtime
 Install into the intended kernel or isolated environment:
 
 ```python
-%pip install "/path/to/agentic_wallet-1.4.0rc1-py3-none-any.whl[monitor]"
+%pip install "/path/to/agentic_wallet-1.4.0-py3-none-any.whl[monitor]"
 ```
 
 Restart an existing kernel after upgrading. Omit optional extras when unnecessary.
@@ -47,8 +47,8 @@ finally:
     wallet.deactivate()
 ```
 
-`activate` enables process capture for Agent/System/Environment sync and async
-runs. `capture(...)` bounds capture to a context manager. `open(...)` is read-only
+`activate` enables process capture for Agent/System/Environment/Eval sync and
+async runs, compiled run/arun and compiled resume/aresume. `capture(...)` bounds capture to a context manager. `open(...)` is read-only
 and does not activate capture. Run the graph through its owning Agent, System or
 Environment. Check result errors, invariants and persisted evidence; successful
 computation alone does not establish successful recording.

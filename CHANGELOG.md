@@ -1,6 +1,11 @@
 # Cambios
 
-## 1.4.0rc1 — candidato portable, no publicado
+## 1.4.0 — preparada para release, no publicada
+
+- SDK fijado a Agentic Systems 2.1.10 con evidencia de cada retry.
+- Captura de compilados ejecutados directamente y Eval independientes como raíces.
+- Índice inmutable por execution_id y caché por handle para recuperación S3.
+- Skills, logo y documentación sincronizados con los artefactos nuevos.
 
 - Identidad de almacenamiento independiente del proveedor/modelo: ADA conserva
   sus rutas históricas; SageMaker personal admite propietarios sin matrícula.
