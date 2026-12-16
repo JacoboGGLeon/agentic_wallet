@@ -6,7 +6,7 @@ on:
         description: Version to publish (must match the built distributions)
         required: true
         type: string
-        default: '1.4.0rc1'
+        default: '1.4.0'
 permissions:
   contents: read
 concurrency:
@@ -33,6 +33,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - uses: actions/download-artifact@v4
+        with:
+          name: paired-sdk-candidate
+          path: paired-sdk
+      - name: Require the published SDK dependency and compare executable payload
+        run: |
+          python -m pip download --no-deps --no-cache-dir --only-binary=:all: --dest published-sdk 'agentic-systems==2.1.10'
+          python - <<'PY'
+          from pathlib import Path
+          import zipfile
+          def payload(directory):
+              with zipfile.ZipFile(next(Path(directory).glob('*.whl'))) as archive:
+                  return {name: archive.read(name) for name in archive.namelist()
+                          if name.startswith('agentic_systems/') and name.endswith('.py')}
+          assert payload('published-sdk') == payload('paired-sdk'), 'Published SDK differs from the tested pair'
+          PY
       - name: Verify requested release and exact artifact set
         env:
           EXPECTED_VERSION: ${{ inputs.version }}

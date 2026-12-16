@@ -109,6 +109,9 @@ class Wallet:
         self.timezone = timezone
         self._lease = None
         self._budgets = {}
+        self._read_lock = RLock()
+        self._record_cache = {}
+        self._execution_events = {}
         self.identity = Identity(store.employee_id, store._domain_id, store.space_id, store.identity_source)
         self.location = store.user_uri
 
@@ -134,14 +137,32 @@ class Wallet:
             if self._lease is not None:
                 self._lease.active = False
 
+    def _event(self, uri, kind=None):
+        # Records are append-only. Re-list for new records, but never download
+        # the same immutable evidence repeatedly within one wallet handle.
+        with self._read_lock:
+            record = self._record_cache.get(uri)
+            if record is None:
+                record = self._store.read(uri)
+                self._record_cache[uri] = record
+        return {'uri': uri, 'kind': kind or record.kind, 'recorded_at': record.recorded_at.isoformat(),
+                'record_id': str(record.record_id), 'payload': record.payload}
+
+    def _cache_executions(self, event):
+        root = event['payload'].get('evidence') or {}
+        with self._read_lock:
+            self._execution_events[self._summary(event).id] = event
+            for child in walk(root):
+                identifier = child.get('execution_id')
+                if identifier:
+                    self._execution_events.setdefault(identifier, event)
+
     def _events(self):
         self._validate_scope()
         events = []
         for kind in ("agentic.started", "agentic.result", "agentic.exception"):
             for uri in self._store.list_records(kind):
-                record = self._store.read(uri)
-                events.append({"uri": uri, "kind": kind, "recorded_at": record.recorded_at.isoformat(),
-                               "record_id": str(record.record_id), "payload": record.payload})
+                events.append(self._event(uri, kind))
         closed = {e["payload"].get("call_id") for e in events if e["kind"] != "agentic.started"}
         unique = {}
         children = set()
@@ -155,6 +176,8 @@ class Wallet:
                 unique[key] = event
         # A separately saved child is not an extra root when its parent evidence exists.
         events = [e for key,e in unique.items() if key not in children]
+        for event in events:
+            self._cache_executions(event)
         return sorted(events, key=lambda e: (
             self._time(e["payload"].get("started_at") or e["recorded_at"]).astimezone(datetime_timezone.utc),
             e["record_id"],
@@ -201,17 +224,43 @@ class Wallet:
                        timezone=self.timezone, limit=limit)
 
     def execution(self, execution_id):
-        for event in self._events():
-            if self._summary(event).id == execution_id:
-                return Execution(self._summary(event), event["payload"])
-            # Nested IDs are addressable too, but history/usage default to roots only.
-            root = event["payload"].get("evidence") or {}
-            for child in walk(root):
-                if child.get("execution_id") == execution_id:
-                    payload = dict(event["payload"], evidence=child,
-                                   owner_name=(child.get("meta") or {}).get("name", "participante"),
-                                   owner_kind=(child.get("meta") or {}).get("kind"), status=child.get("status"))
-                    return Execution(self._summary(dict(event, payload=payload)), payload)
+        self._validate_scope()
+        with self._read_lock:
+            cached = self._execution_events.get(execution_id) if isinstance(execution_id, str) else None
+        candidates = []
+        if cached is not None:
+            candidates.append(cached)
+        elif isinstance(execution_id, str) and execution_id:
+            from ._execution_index import locator_uri
+            from botocore.exceptions import ClientError
+            try:
+                locator = self._store.read(locator_uri(self._store, execution_id))
+                if locator.payload.get('execution_id') == execution_id:
+                    event = self._event(locator.payload['record_uri'])
+                    if event['kind'] == 'agentic.result':
+                        candidates.append(event)
+                        self._cache_executions(event)
+            except (FileNotFoundError, ClientError, KeyError, ValueError, TypeError):
+                # Old records need no migration or write permission. An absent,
+                # denied or invalid optional locator falls back to scoped reads.
+                pass
+        def find(events):
+            for event in events:
+                if self._summary(event).id == execution_id:
+                    return Execution(self._summary(event), event['payload'])
+                root = event['payload'].get('evidence') or {}
+                for child in walk(root):
+                    if child.get('execution_id') == execution_id:
+                        payload = dict(event['payload'], evidence=child,
+                                       owner_name=(child.get('meta') or {}).get('name', 'participante'),
+                                       owner_kind=(child.get('meta') or {}).get('kind'), status=child.get('status'))
+                        return Execution(self._summary(dict(event, payload=payload)), payload)
+        found = find(candidates)
+        if found is not None:
+            return found
+        found = find(self._events())
+        if found is not None:
+            return found
         raise NotFoundError(f"Execution not found in this person/Space: {execution_id}")
 
     def usage(self, *, run_id=None, run_ids=None, since=None, until=None, group_by=None):

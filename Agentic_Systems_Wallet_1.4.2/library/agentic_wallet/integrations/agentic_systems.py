@@ -1,4 +1,4 @@
-"""Optional method instrumentation for the public Agentic Systems 2.1.9 owners.
+"""Optional method instrumentation for the public Agentic Systems 2.1.10 owners.
 
 No SDK files are changed. Nested SDK work is preserved in the root evidence tree.
 """
@@ -31,13 +31,29 @@ def _capture_capabilities(owner):
     captured, graphs = _CAPABILITIES.get(), _GRAPHS.get()
     if captured is None:
         return
+    prepared = getattr(owner, '_prepared', None)
+    if prepared is not None:
+        description = prepared.description
+        graph = description.get('graph')
+        if graph:
+            item = {'owner_name': prepared.name, 'owner_kind': prepared.kind,
+                    'nodes': list(graph.get('nodes', [])),
+                    'edges': [[edge['source'], edge['target']] for edge in graph.get('edges', [])],
+                    'conditional_nodes': sorted(graph.get('decisions', {}))}
+            if item not in graphs:
+                graphs.append(item)
+        return
     seen = set()
     def visit(current):
         if id(current) in seen:
             return
         seen.add(id(current))
-        if getattr(current, "kind", None) not in {"agent", "system", "environment"}:
+        if getattr(current, "kind", None) not in {"agent", "system", "environment", "eval"}:
             return
+        if getattr(current, 'kind', None) == 'eval':
+            visit(current.unit)
+            if current.judge is not None:
+                visit(current.judge)
         for skill in getattr(current, "skills", ()):
             item = {"owner_name": current.name, "owner_kind": current.kind,
                     "skill_name": skill.name, "version": str(skill.version),
@@ -60,9 +76,10 @@ def _capture_capabilities(owner):
 
 def _begin(owner, method, wallet):
     call_id = uuid4()
-    payload = {"call_id": str(call_id), "owner_name": owner.name,
-               "owner_kind": owner.kind, "method": method,
-               "sdk": "agentic-systems", "sdk_version": "2.1.9", "started_at": _now()}
+    details = getattr(owner, '_prepared', owner)
+    payload = {"call_id": str(call_id), "owner_name": details.name,
+               "owner_kind": details.kind, "method": method,
+               "sdk": "agentic-systems", "sdk_version": "2.1.10", "started_at": _now()}
     try:
         wallet.record("agentic.started", payload, record_id=uuid5(call_id, "started"))
     except Exception as error:
@@ -102,7 +119,7 @@ def _finish(wallet, call_id, payload, *, result=None, error=None):
         raise RecordingError("Execution finished, but evidence export failed.", stage="export", result=result) from export_error
 
 
-def _sync(original):
+def _sync(original, method='run'):
     @functools.wraps(original)
     def run(self, *args, **kwargs):
         if _ACTIVE.get():
@@ -116,7 +133,7 @@ def _sync(original):
         graphs_token = _GRAPHS.set([])
         try:
             _capture_capabilities(self)
-            wallet, call_id, payload = _begin(self, "run", wallet)
+            wallet, call_id, payload = _begin(self, method, wallet)
             try:
                 result = original(self, *args, **kwargs)
             except BaseException as error:
@@ -148,7 +165,7 @@ async def _io(function, *args, **kwargs):
     return task.result(), cancellation
 
 
-def _async(original):
+def _async(original, method='arun'):
     @functools.wraps(original)
     async def arun(self, *args, **kwargs):
         if _ACTIVE.get():
@@ -164,7 +181,7 @@ def _async(original):
         graphs_token = _GRAPHS.set([])
         try:
             _capture_capabilities(self)
-            started, cancellation = await _io(_begin, self, "arun", wallet)
+            started, cancellation = await _io(_begin, self, method, wallet)
             wallet, call_id, payload = started
             try:
                 if cancellation is not None:
@@ -197,21 +214,25 @@ def enable(*, wallet=None, wallet_factory=None):
     with _LOCK:
         if _ORIGINALS:
             raise RuntimeError("Agentic Wallet instrumentation is already enabled; disable before reconfiguration.")
-        if version("agentic-systems") != "2.1.9":
-            raise RuntimeError("This adapter requires Agentic Systems 2.1.9.")
+        if version("agentic-systems") != "2.1.10":
+            raise RuntimeError("This adapter requires Agentic Systems 2.1.10.")
         import agentic_systems as sdk
         import sys
         legacy = sys.modules.get("ada_wallet.integrations.agentic_systems")
         if legacy is not None and legacy.status()["enabled"]:
             raise RuntimeError("ada_wallet capture is still active. Remove its startup hook if installed and restart the kernel before activating agentic_wallet.")
         candidates = []
-        for cls in (sdk.Agent, sdk.System, sdk.Environment):
-            for method in ("run", "arun"):
+        from agentic_systems._grammar import _Compiled
+        for cls in (sdk.Agent, sdk.System, sdk.Environment, sdk.Eval, _Compiled):
+            methods = ('run', 'arun', 'resume', 'aresume') if cls is _Compiled else ('run', 'arun')
+            for method in methods:
                 original = getattr(cls, method)
-                expected = ("self", "timeout_s") if cls is sdk.Environment else ("self", "input", "timeout_s")
+                expected = (('self', 'paused', 'value') if method in {'resume', 'aresume'} else
+                            ('self', 'timeout_s') if cls in (sdk.Environment, sdk.Eval) else
+                            ('self', 'input', 'timeout_s'))
                 if tuple(inspect.signature(original).parameters) != expected:
                     raise RuntimeError(f"Unsupported SDK signature: {cls.__name__}.{method}")
-                if inspect.iscoroutinefunction(original) != (method == "arun"):
+                if inspect.iscoroutinefunction(original) != (method in {"arun", "aresume"}):
                     raise RuntimeError("Unexpected SDK execution protocol.")
                 candidates.append((cls, method, original, cls.__dict__.get(method)))
         if wallet_factory is None:
@@ -220,7 +241,7 @@ def enable(*, wallet=None, wallet_factory=None):
             wallet_factory = lambda: wallet
         _WALLET_FACTORY = wallet_factory
         for cls, method, original, local in candidates:
-            wrapped = _async(original) if method == "arun" else _sync(original)
+            wrapped = _async(original, method) if inspect.iscoroutinefunction(original) else _sync(original, method)
             setattr(cls, method, wrapped)
             _ORIGINALS[(cls, method)] = (local, wrapped)
     return status()
@@ -243,4 +264,4 @@ def disable():
 
 
 def status():
-    return {"enabled": bool(_ORIGINALS), "sdk_version": "2.1.9", "methods": len(_ORIGINALS)}
+    return {"enabled": bool(_ORIGINALS), "sdk_version": "2.1.10", "methods": len(_ORIGINALS)}

@@ -2,8 +2,8 @@
 
 <p align="center"><img src="Agentic_Systems_Wallet_1.4.2/library/agentic_wallet/assets/agentic-systems-wallet.png" alt="Agentic Wallet" width="320"></p>
 
-Portable capture, history and persistent request budgets for Agentic Systems 2.1.9.
-Candidate: **1.4.0rc1**. Python 3.11+. S3 in ADA/SageMaker/local AWS sessions,
+Portable capture, history and persistent request budgets for Agentic Systems 2.1.10.
+Candidate: **1.4.0**. Python 3.11+. S3 in ADA/SageMaker/local AWS sessions,
 or local files without AWS credentials. Inference identity is separate from storage.
 
 ```python
@@ -21,7 +21,7 @@ OpenAI and Ollama. Failed attempts and SDK retries consume reservations.
 The limit counts requests, not dollars. Keep guards active until workers finish.
 
 Install from the supplied candidate wheel; after publication:
-`python -m pip install 'agentic-wallet[monitor]==1.4.0rc1'`.
+`python -m pip install 'agentic-wallet[monitor]==1.4.0'`.
 
 The [Codex/ChatGPT skill](skills/agentic-wallet/SKILL.md), including its logo,
 is distributed separately; pip does not install it in the assistant's skill directory.
