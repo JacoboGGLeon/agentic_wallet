@@ -8,7 +8,7 @@ real ADA policies or model access. Tests execute the installed wheel, not librar
 ```bash
 python -m pip install build
 python -m build --outdir release-dist
-python -m pip install 'release-dist/agentic_wallet-1.4.0-py3-none-any.whl[monitor,test]'
+python -m pip install 'release-dist/agentic_wallet-1.4.1-py3-none-any.whl[monitor,test]'
 python -m playwright install chromium
 python -m pytest
 ```

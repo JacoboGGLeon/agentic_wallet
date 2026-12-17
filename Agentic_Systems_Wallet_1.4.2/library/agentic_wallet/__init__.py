@@ -6,7 +6,7 @@ from .budget import Budget, BudgetExceeded
 from .errors import (ConfigurationError, ScopeChangedError, CaptureError, ReadOnlyError,
                      RecordingError, NotFoundError)
 
-__version__ = "1.4.0"
+__version__ = "1.4.1"
 __all__ = ["activate", "open", "capture", "configure", "Wallet", "Identity", "RecordReceipt",
            "History", "Execution", "ExecutionSummary", "Usage", "WalletRecord", "IdentityError",
            "ConfigurationError", "ScopeChangedError", "CaptureError", "ReadOnlyError",

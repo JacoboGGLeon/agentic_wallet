@@ -1,4 +1,4 @@
-# Wallet portable 1.4.0
+# Wallet portable 1.4.1
 
 La autenticación del proveedor de inferencia, la identidad de almacenamiento y
 la ubicación del histórico son decisiones independientes. Este candidato no

@@ -1,32 +1,155 @@
+<p align="center"><img src="https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/Agentic_Systems_Wallet_1.4.2/library/agentic_wallet/assets/agentic-systems-wallet.png" alt="Agentic Wallet" width="320"></p>
+
 # Agentic Wallet
 
-<p align="center"><img src="Agentic_Systems_Wallet_1.4.2/library/agentic_wallet/assets/agentic-systems-wallet.png" alt="Agentic Wallet" width="320"></p>
+**Your agent runs should outlive your notebook kernel.**
 
-Portable capture, history and persistent request budgets for Agentic Systems 2.1.10.
-Version: **1.4.0**. Python 3.11+. S3 in ADA/SageMaker/local AWS sessions,
-or local files without AWS credentials. Inference identity is separate from storage.
+Agentic Wallet keeps the inputs, results, errors and execution evidence from Agentic Systems in local files or S3. Come back from another kernel, find a run by its ID, and inspect what actually happened. Add a persistent request budget before making model calls, so retries and failed attempts count too.
+
+[PyPI · 1.4.1](https://pypi.org/project/agentic-wallet/1.4.1/) · **[Download the Codex/ChatGPT skill ZIP · 1.4.1](https://github.com/JacoboGGLeon/agentic_wallet/releases/download/v1.4.1/agentic-wallet-skill-1.4.1.zip)** · [Public API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md)
+
+Wallet **1.4.1** supports Systems **2.1.10 and 2.1.11**, on Python 3.11+. The examples use 2.1.11. Local storage needs no AWS credentials; S3 works with your authorized AWS session in local environments and SageMaker Studio, including personal and ADA Spaces. Storage identity is separate from the credentials used for inference.
+
+## Install
+
+```bash
+python -m pip install "agentic-systems==2.1.11" "agentic-wallet[monitor]==1.4.1"
+```
+
+Omit `[monitor]` if you only need the Python API. In Jupyter, use `%pip` in the intended kernel and restart it after upgrading.
+
+## Capture a real workflow
+
+This example runs entirely in Python. It defines a Tool, puts it in a System, and captures the result without calling a model or AWS.
+
+```python
+from pydantic import BaseModel
+import agentic_systems as toolkit
+import agentic_wallet
+
+class Order(BaseModel):
+    quantity: int
+    unit_price_cents: int
+    total_cents: int = 0
+
+@toolkit.tool
+def price_order(quantity: int, unit_price_cents: int) -> dict:
+    """Price an order using integer cents."""
+    if quantity <= 0 or unit_price_cents < 0:
+        raise ValueError("Positive quantity and nonnegative price required")
+    return {"total_cents": quantity * unit_price_cents}
+
+graph = toolkit.Graph(Order)
+graph.add_node("price", price_order)
+graph.add_edge(toolkit.START, "price")
+graph.add_edge("price", toolkit.END)
+system = toolkit.System("order_pricing", graph=graph)
+
+with agentic_wallet.capture(path="./my-wallet") as wallet:
+    result = system.run({"quantity": 3, "unit_price_cents": 250})
+    assert result.ok and result.data["total_cents"] == 750
+    print(result.execution_id)
+
+    failed = system.run({"quantity": 0, "unit_price_cents": 250})
+    assert not failed.ok  # The rejected order is part of the history too.
+
+wallet.history().show()
+wallet.usage().show()
+assert wallet.execution(failed.execution_id).evidence() == failed.evidence()
+```
+
+Capture includes Agent, System, Environment and Eval runs, including direct compiled executions and nested participants. History counts unique roots; nested work remains available in the evidence.
+
+## Open the same run from another kernel
+
+Copy the printed execution ID. In a fresh kernel or Python process, use the same absolute storage location and OS identity:
 
 ```python
 import agentic_wallet
-wallet = agentic_wallet.activate(path="./my-wallet")
-# Or: activate(s3="s3://your-bucket/prefix/", session=storage_session)
-budget = wallet.budget(name="experiment-v1", limit=10)
-with budget.protect(provider="ollama-runtime", endpoint="http://127.0.0.1:11434/v1"):
-    result = actor.run(input_data)
-wallet.deactivate()
+
+reader = agentic_wallet.open(path="/absolute/path/to/my-wallet")
+saved = reader.execution("PASTE_THE_PRINTED_EXECUTION_ID")
+evidence = saved.evidence()
+saved.show()
 ```
 
-The actor/runtime is configured separately. Guards support Bedrock IAM/API key,
-OpenAI and Ollama. Failed attempts and SDK retries consume reservations.
-The limit counts requests, not dollars. Keep guards active until workers finish.
+`open()` reads existing records without enabling capture. Reading evidence does not replay the System or make model calls. This recovers recorded results; resuming a live graph after a process restart is a separate concern.
 
-Install the version-pinned package, or use the hash-verified supplied wheel during release validation:
-`python -m pip install 'agentic-wallet[monitor]==1.4.0'`.
+For S3, replace `path=` in both kernels with your own authorized destination:
 
-The [Codex/ChatGPT skill](skills/agentic-wallet/SKILL.md), including its logo,
-is distributed separately; pip does not install it in the assistant's skill directory.
-See [portability](PORTABILITY.md), [API](API.md), [testing](TESTING.md) and [release status](RELEASING.md).
+```python
+import os
+import boto3
+import agentic_wallet
 
-The original bundle directory name 1.4.2 is historical, not the distribution version.
-Corporate ADA access and the complete Agentic Systems grammar suite remain separate
-validation milestones; do not infer them from the package unit tests.
+storage_session = boto3.Session()
+reader = agentic_wallet.open(
+    s3=os.environ["AGENTIC_WALLET_S3"], session=storage_session,
+)
+reader.history().show()
+```
+
+Use the same `s3=` and `session=` arguments with `capture()` to record there. Wallet resolves the storage scope from your AWS identity and Studio metadata. Personal Spaces do not need an employee identifier. IAM permissions still govern who can read and write the prefix.
+
+## Put a persistent limit around model calls
+
+A budget counts **request attempts**, including failures and SDK retries. It is not a dollar estimate. Reopening the same budget with the same name, limit and storage scope preserves its reservations; restarting the kernel does not replenish it.
+
+The example below makes a real Ollama call when you run it. Start your local Ollama server, set `OLLAMA_MODEL` to a model you have pulled, and choose the request limit before executing. It reuses the `price_order` Tool defined above.
+
+Ollama uses the optional OpenAI-compatible client. Install it first:
+
+```bash
+python -m pip install "agentic-systems[openai]==2.1.11"
+```
+
+```python
+import os
+
+endpoint = "http://127.0.0.1:11434/v1"
+runtime = toolkit.runtime(
+    provider="ollama-runtime", model=os.environ["OLLAMA_MODEL"],
+    endpoint=endpoint, max_turns=1, max_tool_calls=1,
+    max_tokens=256, max_retries=0,
+)
+actor = toolkit.Agent(
+    "order_assistant", runtime=runtime,
+    framework=toolkit.framework("native"),
+    skills=(toolkit.skill(name="pricing", tools=(price_order,)),),
+    instructions="Use price_order for the requested quantity and price in cents.",
+)
+
+with agentic_wallet.capture(path="./my-wallet") as wallet:
+    budget = wallet.budget(name="local-pricing-v1", limit=10)
+    with budget.protect(provider="ollama-runtime", endpoint=endpoint):
+        answer = actor.run("Price 3 items at 250 cents each.")
+    budget.status().show()
+```
+
+The same guard supports `bedrock-runtime` with IAM or an API key, and `openai-runtime` with an API key. Configure the actor's runtime and credentials separately. Keep the guard open until workers finish; a caller timeout does not kill a worker. See [provider and storage recipes](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md) and the [budget contract](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md).
+
+## Inspect runs in the monitor
+
+The optional monitor is a read-only Streamlit dashboard for history, usage and execution details. It uses the same wallet records and does not perform inference.
+
+```python
+monitor = reader.monitor()  # Open the returned link in Jupyter or Studio.
+# When finished:
+monitor.stop()
+```
+
+The packaged original logo is also included in the authoring skill ZIP. The monitor and the Python API are part of the same distribution.
+
+## Build with ChatGPT or Codex
+
+**[Download the Wallet skill ZIP · 1.4.1](https://github.com/JacoboGGLeon/agentic_wallet/releases/download/v1.4.1/agentic-wallet-skill-1.4.1.zip)** and import it into a skill-capable workspace. For a project-local Codex installation, extract its `agentic-wallet` directory into `.agents/skills/`. Installing the Python package does not install the assistant skill.
+
+For example: “Use Agentic Systems to build an order workflow, then use Agentic Wallet to capture it in S3 and verify readback from a fresh kernel under a persistent request budget.” Pair it with the [Systems skill ZIP · 2.1.11](https://github.com/JacoboGGLeon/agentic_systems/releases/download/v2.1.11/agentic-systems-skill-2.1.11.zip).
+
+## What this release changes
+
+Wallet 1.4.1 adds compatibility with Systems 2.1.11 and records the installed SDK version. Existing evidence, storage scopes and budget names stay compatible. Systems 2.1.11 preserves completed target and judge runs when Eval callbacks fail, so Wallet can retain the model response that explains the failure.
+
+The ADA candidate checks verified S3 recovery and unchanged budgets. One positive judge returned JSON inside a Markdown fence and failed strict parsing; its response is now preserved. That semantic acceptance case remains failed. See [testing](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/TESTING.md) and [release notes](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/RELEASING.md) for the validation scope.
+
+Evidence can contain business inputs and model outputs: use a storage location whose access you control. Wallet does not automatically redact or cryptographically sign records. The source directory named `Agentic_Systems_Wallet_1.4.2` comes from the original bundle; the published package version is **1.4.1**.

@@ -134,8 +134,16 @@ try:
         mobile.goto(f'http://127.0.0.1:{proxy_port}'+prefix,wait_until='domcontentloaded')
         expect(mobile.get_by_role('heading',name='Mi wallet',exact=True)).to_be_visible(timeout=60000)
         mobile.get_by_role('tab',name='Resumen',exact=True).click()
-        cards=mobile.get_by_test_id('stMetric')
-        first=cards.nth(0).bounding_box();second=cards.nth(1).bounding_box();third=cards.nth(2).bounding_box()
+        cards=mobile.locator('.st-key-wallet_metrics').get_by_test_id('stMetric')
+        expect(cards).to_have_count(4,timeout=30000)
+        for index in range(3):
+            expect(cards.nth(index)).to_be_visible()
+        # Read one layout snapshot after the asynchronous mobile rerender is visible.
+        first,second,third=cards.evaluate_all('''elements => elements.slice(0, 3).map(element => {
+            const rect = element.getBoundingClientRect();
+            return {y: rect.y, width: rect.width, height: rect.height};
+        })''')
+        assert all(box['width']>0 and box['height']>0 for box in (first,second,third))
         assert abs(first['y']-second['y'])<3,(first,second)
         assert third['y']>first['y']+20,(first,third)
         assert mobile.evaluate('document.documentElement.scrollWidth <= window.innerWidth + 1')
