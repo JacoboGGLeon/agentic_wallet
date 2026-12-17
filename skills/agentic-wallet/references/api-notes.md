@@ -1,4 +1,4 @@
-# Wallet 1.4.0 portable API notes
+# Wallet 1.4.1 portable API notes
 
 Use activate/open/capture with s3= for AWS storage or path= for local files.
 Their session= argument is the storage session. Inference uses separate runtime

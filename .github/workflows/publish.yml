@@ -6,7 +6,7 @@ on:
         description: Version to publish (must match the built distributions)
         required: true
         type: string
-        default: '1.4.0'
+        default: '1.4.1'
 permissions:
   contents: read
 concurrency:

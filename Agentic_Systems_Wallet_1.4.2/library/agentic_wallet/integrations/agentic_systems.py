@@ -79,7 +79,7 @@ def _begin(owner, method, wallet):
     details = getattr(owner, '_prepared', owner)
     payload = {"call_id": str(call_id), "owner_name": details.name,
                "owner_kind": details.kind, "method": method,
-               "sdk": "agentic-systems", "sdk_version": "2.1.10", "started_at": _now()}
+               "sdk": "agentic-systems", "sdk_version": version("agentic-systems"), "started_at": _now()}
     try:
         wallet.record("agentic.started", payload, record_id=uuid5(call_id, "started"))
     except Exception as error:
@@ -214,8 +214,8 @@ def enable(*, wallet=None, wallet_factory=None):
     with _LOCK:
         if _ORIGINALS:
             raise RuntimeError("Agentic Wallet instrumentation is already enabled; disable before reconfiguration.")
-        if version("agentic-systems") != "2.1.10":
-            raise RuntimeError("This adapter requires Agentic Systems 2.1.10.")
+        if version("agentic-systems") not in {"2.1.10", "2.1.11"}:
+            raise RuntimeError("This adapter requires Agentic Systems 2.1.10 or 2.1.11.")
         import agentic_systems as sdk
         import sys
         legacy = sys.modules.get("ada_wallet.integrations.agentic_systems")
@@ -264,4 +264,4 @@ def disable():
 
 
 def status():
-    return {"enabled": bool(_ORIGINALS), "sdk_version": "2.1.10", "methods": len(_ORIGINALS)}
+    return {"enabled": bool(_ORIGINALS), "sdk_version": version("agentic-systems"), "methods": len(_ORIGINALS)}

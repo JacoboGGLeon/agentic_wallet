@@ -8,11 +8,11 @@ metadata:
 # Agentic Wallet
 
 Use the public `agentic_wallet` module and one Wallet handle. Distribution name:
-`agentic-wallet`. This skill targets the Wallet 1.4.0 portable API with Agentic Systems 2.1.10,
+`agentic-wallet`. This skill targets the Wallet 1.4.1 portable API with Agentic Systems 2.1.10,
 Python 3.11+. Verify installed versions and signatures before executing examples;
 check current PyPI metadata when asked for the latest version. Do not confuse
 the original bundle folder version 1.4.2 with the Python package version.
-Pin `agentic-wallet==1.4.0` with `agentic-systems==2.1.10`, or install the
+Pin `agentic-wallet==1.4.1` with `agentic-systems==2.1.10`, or install the
 hash-verified supplied wheels during release validation. Verify registry
 availability before choosing an index install.
 Wallet 1.3.0 lacks path= and protect().
@@ -25,7 +25,7 @@ This is a Codex/ChatGPT instruction skill, separate from a runtime
 Install into the intended kernel or isolated environment:
 
 ```python
-%pip install "/path/to/agentic_wallet-1.4.0-py3-none-any.whl[monitor]"
+%pip install "/path/to/agentic_wallet-1.4.1-py3-none-any.whl[monitor]"
 ```
 
 Restart an existing kernel after upgrading. Omit optional extras when unnecessary.
@@ -105,3 +105,5 @@ or this skill. Permission to test does not imply publishing or deploying.
 Sources: [Wallet PyPI](https://pypi.org/project/agentic-wallet/),
 [Wallet repository](https://github.com/JacoboGGLeon/agentic_wallet),
 [Systems PyPI](https://pypi.org/project/agentic-systems/).
+
+Compatibility update: Wallet 1.4.1 accepts Systems 2.1.10 and 2.1.11, records the actual installed SDK version, and preserves existing S3 identity, evidence and budget names. No inference cap is reset by upgrading.
