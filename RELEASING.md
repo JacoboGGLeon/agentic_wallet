@@ -22,3 +22,12 @@ persistent request budgets. One positive T047 judge returned Markdown-wrapped JS
 and failed strict parsing. Its exact response is retained; do not report that case
 as successful semantic acceptance. Read-only inspection left the evidence and
 budgets unchanged. Local and personal-Space checks alone do not certify ADA access.
+
+## Post-release ADA documentation · 2026-12-17
+
+The later published-wheel ADA run passed the focused IAM/S3/budget/readback checks.
+The [dated record](VALIDATION_ADA_2026-12-17.md) preserves earlier failures and the
+source summary-flag correction without changing their original execution results.
+Publish updated authoring guidance under `docs-ada-2026-12-17`, with its own skill
+ZIP and manifest. Preserve v1.4.1 artifacts and their release manifest. This update
+does not publish a new PyPI version; a future version can bundle the newer README.

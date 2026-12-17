@@ -6,7 +6,7 @@
 
 Agentic Wallet keeps the inputs, results, errors and execution evidence from Agentic Systems in local files or S3. Come back from another kernel, find a run by its ID, and inspect what actually happened. Add a persistent request budget before making model calls, so retries and failed attempts count too.
 
-[PyPI · 1.4.1](https://pypi.org/project/agentic-wallet/1.4.1/) · **[Download the Codex/ChatGPT skill ZIP · 1.4.1](https://github.com/JacoboGGLeon/agentic_wallet/releases/download/v1.4.1/agentic-wallet-skill-1.4.1.zip)** · [Public API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md)
+[PyPI · 1.4.1](https://pypi.org/project/agentic-wallet/1.4.1/) · **[Download the skill ZIP · 1.4.1 target · ADA notes](https://github.com/JacoboGGLeon/agentic_wallet/releases/download/docs-ada-2026-12-17/agentic-wallet-skill-1.4.1-ada-20261217.zip)** · [Public API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md)
 
 Wallet **1.4.1** supports Systems **2.1.10 and 2.1.11**, on Python 3.11+. The examples use 2.1.11. Local storage needs no AWS credentials; S3 works with your authorized AWS session in local environments and SageMaker Studio, including personal and ADA Spaces. Storage identity is separate from the credentials used for inference.
 
@@ -142,14 +142,29 @@ The packaged original logo is also included in the authoring skill ZIP. The moni
 
 ## Build with ChatGPT or Codex
 
-**[Download the Wallet skill ZIP · 1.4.1](https://github.com/JacoboGGLeon/agentic_wallet/releases/download/v1.4.1/agentic-wallet-skill-1.4.1.zip)** and import it into a skill-capable workspace. For a project-local Codex installation, extract its `agentic-wallet` directory into `.agents/skills/`. Installing the Python package does not install the assistant skill.
+**[Download the Wallet skill ZIP · ADA revision](https://github.com/JacoboGGLeon/agentic_wallet/releases/download/docs-ada-2026-12-17/agentic-wallet-skill-1.4.1-ada-20261217.zip)** and import it into a skill-capable workspace. For a project-local Codex installation, extract its `agentic-wallet` directory into `.agents/skills/`. Installing the Python package does not install the assistant skill. This download is the ADA documentation revision; the original 1.4.1 release archive and PyPI artifacts remain unchanged.
 
-For example: “Use Agentic Systems to build an order workflow, then use Agentic Wallet to capture it in S3 and verify readback from a fresh kernel under a persistent request budget.” Pair it with the [Systems skill ZIP · 2.1.11](https://github.com/JacoboGGLeon/agentic_systems/releases/download/v2.1.11/agentic-systems-skill-2.1.11.zip).
+For example: “Use Agentic Systems to build an order workflow, then use Agentic Wallet to capture it in S3 and verify readback from a fresh kernel under a persistent request budget.” Pair it with the [Systems skill ZIP · 2.1.11](https://github.com/JacoboGGLeon/agentic_systems/releases/download/docs-ada-2026-12-17/agentic-systems-skill-2.1.11-ada-20261217.zip).
+
+## Validated in enterprise ADA
+
+The published **Wallet 1.4.1 + Systems 2.1.11** pair passed the focused user-run ADA
+validation with Bedrock IAM, real S3 capture and an existing persistent budget.
+Another kernel verified **22 new executions and 26 historical failed/incomplete
+anchors**, with the history and counters unchanged. The parent moved **20 → 24/40**
+and the release sublimit used **4/4**; both older diagnostic caps stayed **2/2**.
+Readback made zero model calls and zero S3 writes.
+
+Local Ollama, OpenAI API key and personal-Space IAM also passed the focused
+Tool/judge and recovery matrix. With a refreshed Bedrock API key, authentication,
+capture and recovery passed; its full Tool/judge matrix was not repeated.
+Enterprise monitor browser/proxy access remains separate. Read the [ADA record and
+remaining scope](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/VALIDATION_ADA_2026-12-17.md).
 
 ## What this release changes
 
 Wallet 1.4.1 adds compatibility with Systems 2.1.11 and records the installed SDK version. Existing evidence, storage scopes and budget names stay compatible. Systems 2.1.11 preserves completed target and judge runs when Eval callbacks fail, so Wallet can retain the model response that explains the failure.
 
-The ADA candidate checks verified S3 recovery and unchanged budgets. One positive judge returned JSON inside a Markdown fence and failed strict parsing; its response is now preserved. That semantic acceptance case remains failed. See [testing](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/TESTING.md) and [release notes](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/RELEASING.md) for the validation scope.
+Earlier candidate checks retained a positive judge response that failed strict parsing because it used Markdown fences. That execution remains failed. The later published-wheel ADA run passed the focused checks below; the [validation record](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/VALIDATION_ADA_2026-12-17.md) preserves both outcomes.
 
 Evidence can contain business inputs and model outputs: use a storage location whose access you control. Wallet does not automatically redact or cryptographically sign records. The source directory named `Agentic_Systems_Wallet_1.4.2` comes from the original bundle; the published package version is **1.4.1**.
