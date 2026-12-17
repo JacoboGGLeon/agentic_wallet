@@ -134,8 +134,8 @@ try:
         mobile.goto(f'http://127.0.0.1:{proxy_port}'+prefix,wait_until='domcontentloaded')
         expect(mobile.get_by_role('heading',name='Mi wallet',exact=True)).to_be_visible(timeout=60000)
         mobile.get_by_role('tab',name='Resumen',exact=True).click()
-        cards=mobile.get_by_test_id('stMetric')
-        expect(cards).to_have_count(4)
+        cards=mobile.locator('.st-key-wallet_metrics').get_by_test_id('stMetric')
+        expect(cards).to_have_count(4,timeout=30000)
         for index in range(3):
             expect(cards.nth(index)).to_be_visible()
         # Read one layout snapshot after the asynchronous mobile rerender is visible.
