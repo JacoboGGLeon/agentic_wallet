@@ -109,3 +109,21 @@ Sources: [Wallet PyPI](https://pypi.org/project/agentic-wallet/),
 [Systems PyPI](https://pypi.org/project/agentic-systems/).
 
 Compatibility update: Wallet 1.4.1 accepts Systems 2.1.10 and 2.1.11, records the actual installed SDK version, and preserves existing S3 identity, evidence and budget names. No inference cap is reset by upgrading.
+
+## Published ADA validation · 2026-12-17
+
+The published Systems 2.1.11 / Wallet 1.4.1 pair passed focused Bedrock IAM, S3
+capture, strict positive/negative judges, persistent parent/subbudget accounting
+and fresh-kernel readback in enterprise ADA. The user-run report verified 22 new
+roots and 26 historical anchors; readback used zero inference or S3 writes.
+
+Read [the validation guidance](references/ada-validation.md) before asserting scope,
+repeating judge tests or diagnosing readback. Preserve every failed attempt and use
+the latest outcome per check for the current summary; a failed live case still
+blocks acceptance. Allow two Tool turns, compare full Eval snapshots and validate
+Bedrock ToolEnvelope data explicitly. A new kernel requires nonce and PID checks.
+
+This closes the focused published-wheel validation. The full API/framework/model
+matrix, full Tool/judge retest with the refreshed Bedrock API key and live enterprise
+monitor browser/proxy access remain outside its scope. This skill ZIP is revision
+`ada-20261217` for runtime 1.4.1; original sealed artifacts are preserved.
