@@ -7,6 +7,8 @@ metadata:
 
 # Agentic Wallet
 
+![Agentic Wallet](assets/agentic-wallet.png)
+
 Use the public `agentic_wallet` module and one Wallet handle. Distribution name:
 `agentic-wallet`. This skill targets the Wallet 1.4.1 portable API with Agentic Systems 2.1.11 (also compatible with 2.1.10),
 Python 3.11+. Verify installed versions and signatures before executing examples;

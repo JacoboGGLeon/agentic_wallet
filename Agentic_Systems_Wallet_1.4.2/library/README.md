@@ -97,6 +97,12 @@ A budget counts **request attempts**, including failures and SDK retries. It is 
 
 The example below makes a real Ollama call when you run it. Start your local Ollama server, set `OLLAMA_MODEL` to a model you have pulled, and choose the request limit before executing. It reuses the `price_order` Tool defined above.
 
+Ollama uses the optional OpenAI-compatible client. Install it first:
+
+```bash
+python -m pip install "agentic-systems[openai]==2.1.11"
+```
+
 ```python
 import os
 
