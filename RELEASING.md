@@ -1,6 +1,6 @@
-# Release 1.4.0
+# Release 1.4.1
 
-Version 1.4.0 requires agentic-systems==2.1.10. Publication identity is recorded
+Version 1.4.1 requires agentic-systems==2.1.11. Publication identity is recorded
 in the versioned GitHub release manifest and CI evidence.
 Publish Agentic Systems first, using its reviewed exact-main-commit quality,
 mutation and sealed-artifact promotion gates. Wallet CI tests this pair using a

@@ -2,7 +2,7 @@
 
 # agentic_wallet
 
-Native Agentic Systems 2.1.10 wallet. Version 1.4.0 supports S3 or local files,
+Native Agentic Systems 2.1.11 wallet. Version 1.4.1 supports S3 or local files,
 ADA, personal SageMaker Studio and local execution. It does not require an
 employee identifier. S3 identity and inference credentials are independent.
 
@@ -105,4 +105,4 @@ Install the same distribution with its `[monitor]` extra. `monitor = wallet.moni
 
 El logotipo de Agentic Systems Wallet proporcionado por el usuario se incluye como PNG original, conservando su transparencia, en `agentic_wallet/assets/agentic-systems-wallet.png`. El monitor lo usa en la barra lateral y como icono. El notebook de ejecuciÃ³n no incluye el logo. El nombre del mÃ³dulo Python sigue siendo `agentic_wallet`.
 
-La revisiÃ³n visual 1.4.0 organiza el monitor en Resumen, HistÃ³rico y Consumo. El detalle ofrece Resultado, Actividad y Datos originales. Los estados se presentan en espaÃ±ol; los cÃ³digos originales y los datos guardados no cambian. La bÃºsqueda del dashboard admite coincidencias parciales y espacios en lugar de guiones bajos; el filtro `name` de la API Python conserva su coincidencia exacta.
+La revisiÃ³n visual 1.4.1 organiza el monitor en Resumen, HistÃ³rico y Consumo. El detalle ofrece Resultado, Actividad y Datos originales. Los estados se presentan en espaÃ±ol; los cÃ³digos originales y los datos guardados no cambian. La bÃºsqueda del dashboard admite coincidencias parciales y espacios en lugar de guiones bajos; el filtro `name` de la API Python conserva su coincidencia exacta.
