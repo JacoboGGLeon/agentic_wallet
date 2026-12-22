@@ -1,0 +1,313 @@
+{
+  "cli": {
+    "configure": {
+      "path": {
+        "default": null,
+        "options": [
+          "--path"
+        ],
+        "required": false,
+        "type": null
+      },
+      "s3": {
+        "default": null,
+        "options": [
+          "--s3"
+        ],
+        "required": false,
+        "type": null
+      },
+      "timezone": {
+        "default": "America/Mexico_City",
+        "options": [
+          "--timezone"
+        ],
+        "required": false,
+        "type": null
+      }
+    },
+    "doctor": {},
+    "monitor": {
+      "base_url": {
+        "default": null,
+        "options": [
+          "--base-url"
+        ],
+        "required": false,
+        "type": null
+      },
+      "port": {
+        "default": 8767,
+        "options": [
+          "--port"
+        ],
+        "required": false,
+        "type": "int"
+      }
+    }
+  },
+  "exports": {
+    "Budget": {
+      "bases": [
+        "object"
+      ],
+      "members": {
+        "budget_id": "property",
+        "check_available": "(self, minimum: int = 1) -> None",
+        "limit": "property",
+        "name": "property",
+        "protect": "(self, *, provider: str, endpoint: str | None = None)",
+        "remaining": "(self) -> int",
+        "reserve": "(self) -> str",
+        "status": "(self) -> agentic_wallet._reports.BudgetStatus",
+        "used": "(self) -> int"
+      },
+      "signature": "(wallet, *, name, limit, spec)"
+    },
+    "BudgetExceeded": {
+      "bases": [
+        "RuntimeError"
+      ],
+      "members": {}
+    },
+    "BudgetStatus": {
+      "bases": [
+        "Report"
+      ],
+      "members": {
+        "exhausted": "property",
+        "remaining": "property",
+        "show": "(self, *, view='summary')",
+        "to_dict": "(self)",
+        "to_json": "(self)"
+      },
+      "signature": "(id: str, name: str, limit: int, used: int) -> None"
+    },
+    "CaptureError": {
+      "bases": [
+        "RuntimeError"
+      ],
+      "members": {}
+    },
+    "ConfigurationError": {
+      "bases": [
+        "ValueError"
+      ],
+      "members": {}
+    },
+    "Execution": {
+      "bases": [
+        "Report"
+      ],
+      "members": {
+        "activity": "(self)",
+        "evidence": "(self)",
+        "input": "property",
+        "output": "property",
+        "show": "(self, *, view='summary')",
+        "to_dict": "(self)",
+        "to_json": "(self)"
+      },
+      "signature": "(summary, payload)"
+    },
+    "ExecutionSummary": {
+      "bases": [
+        "object"
+      ],
+      "members": {
+        "to_dict": "(self)"
+      },
+      "signature": "(id: str, name: str, kind: str | None, status: str | None, started_at: str, finished_at: str | None, source: str, input_tokens: int | None, output_tokens: int | None, total_tokens: int | None, model_requests: int | None, sdk_requests: int | None) -> None"
+    },
+    "History": {
+      "bases": [
+        "Report",
+        "Sequence"
+      ],
+      "members": {
+        "has_more": "property",
+        "next_page": "(self)",
+        "show": "(self, *, view='summary')",
+        "to_dict": "(self)",
+        "to_json": "(self)",
+        "total": "property"
+      },
+      "signature": "(items, *, timezone, limit=20, offset=0)"
+    },
+    "Identity": {
+      "bases": [
+        "object"
+      ],
+      "members": {},
+      "signature": "(person: str, domain: str, space: str, source: str) -> None"
+    },
+    "IdentityError": {
+      "bases": [
+        "ValueError"
+      ],
+      "members": {}
+    },
+    "NotFoundError": {
+      "bases": [
+        "LookupError"
+      ],
+      "members": {}
+    },
+    "ReadOnlyError": {
+      "bases": [
+        "PermissionError"
+      ],
+      "members": {}
+    },
+    "RecordReceipt": {
+      "bases": [
+        "object"
+      ],
+      "members": {},
+      "signature": "(id: str, uri: str, status: str = 'stored') -> None"
+    },
+    "RecordingError": {
+      "bases": [
+        "RuntimeError"
+      ],
+      "members": {},
+      "signature": "(message, *, stage, result=None)"
+    },
+    "ScopeChangedError": {
+      "bases": [
+        "RuntimeError"
+      ],
+      "members": {}
+    },
+    "Usage": {
+      "bases": [
+        "Report"
+      ],
+      "members": {
+        "show": "(self, *, view='summary')",
+        "to_dict": "(self)",
+        "to_json": "(self)"
+      },
+      "signature": "(entries, *, scope, group_by=None, reservations=None, timezone='America/Mexico_City')"
+    },
+    "Wallet": {
+      "bases": [
+        "object"
+      ],
+      "members": {
+        "budget": "(self, *, name: str, limit: int, session=None, spec: dict | None = None) -> agentic_wallet.budget.Budget",
+        "deactivate": "(self)",
+        "detach_budget": "(self, *, session) -> bool",
+        "execution": "(self, execution_id)",
+        "history": "(self, *, limit=20, name=None, status=None, since=None, until=None)",
+        "monitor": "(self, *, port=8767, base_url=None)",
+        "record": "(self, *, kind, payload, source_ref=None)",
+        "status": "(self)",
+        "usage": "(self, *, run_id=None, run_ids=None, since=None, until=None, group_by=None)"
+      },
+      "signature": "(store, *, writable, timezone)"
+    },
+    "WalletRecord": {
+      "bases": [
+        "BaseModel"
+      ],
+      "members": {},
+      "schema": {
+        "$defs": {
+          "JsonValue": {}
+        },
+        "additionalProperties": false,
+        "description": "Common envelope. The module owns the payload schema.",
+        "properties": {
+          "envelope_version": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Envelope Version",
+            "type": "integer"
+          },
+          "kind": {
+            "maxLength": 100,
+            "pattern": "^[a-z][a-z0-9_-]*(\\.[a-z][a-z0-9_-]*)*$",
+            "title": "Kind",
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/$defs/JsonValue"
+          },
+          "payload_version": {
+            "minimum": 1,
+            "title": "Payload Version",
+            "type": "integer"
+          },
+          "record_id": {
+            "format": "uuid",
+            "title": "Record Id",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "title": "Recorded At",
+            "type": "string"
+          },
+          "source_ref": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Source Ref"
+          }
+        },
+        "required": [
+          "record_id",
+          "kind",
+          "payload_version",
+          "recorded_at",
+          "payload"
+        ],
+        "title": "WalletRecord",
+        "type": "object"
+      }
+    },
+    "activate": {
+      "signature": "(*, s3=None, path=None, session=None, timezone=None)"
+    },
+    "capture": {
+      "signature": "(*, s3=None, path=None, session=None, timezone=None)"
+    },
+    "configure": {
+      "signature": "(*, s3=None, path=None, timezone='America/Mexico_City')"
+    },
+    "open": {
+      "signature": "(*, s3=None, path=None, session=None, timezone=None)"
+    }
+  },
+  "returned_types": {
+    "Monitor": {
+      "bases": [
+        "object"
+      ],
+      "members": {
+        "running": "property",
+        "show": "(self)",
+        "stop": "(self)"
+      },
+      "signature": "(url: str, local_url: str, log_path: str, _process: object, _key: tuple) -> None"
+    },
+    "Status": {
+      "bases": [
+        "Report"
+      ],
+      "members": {
+        "show": "(self, *, view='summary')",
+        "to_dict": "(self)",
+        "to_json": "(self)"
+      },
+      "signature": "(data)"
+    }
+  }
+}

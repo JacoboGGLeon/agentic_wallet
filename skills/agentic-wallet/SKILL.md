@@ -1,6 +1,6 @@
 ---
 name: agentic-wallet
-description: Configure and validate portable Agentic Wallet capture, history, S3 or local persistence and inference budgets for Agentic Systems using Bedrock IAM/API key, OpenAI or Ollama in ADA, SageMaker Studio or local environments.
+description: Configure and validate Agentic Wallet capture, history, S3 or local persistence and inference budgets for Agentic Systems using Bedrock IAM/API key, OpenAI, Ollama or vLLM in SageMaker Studio or local environments.
 metadata:
   short-description: Capture and inspect Agentic Systems executions
 ---
@@ -10,11 +10,11 @@ metadata:
 ![Agentic Wallet](assets/agentic-wallet.png)
 
 Use the public `agentic_wallet` module and one Wallet handle. Distribution name:
-`agentic-wallet`. This skill targets the Wallet 1.4.1 portable API with Agentic Systems 2.1.11 (also compatible with 2.1.10),
+`agentic-wallet`. This skill targets Wallet 1.5.0 with Agentic Systems 2.2.0 (also compatible with 2.1.10 and 2.1.11),
 Python 3.11+. Verify installed versions and signatures before executing examples;
 check current PyPI metadata when asked for the latest version. Do not confuse
 the original bundle folder version 1.4.2 with the Python package version.
-Pin `agentic-wallet==1.4.1` with `agentic-systems==2.1.11`, or install the
+Pin `agentic-wallet==1.5.0` with `agentic-systems==2.2.0`, or install the
 hash-verified supplied wheels during release validation. Verify registry
 availability before choosing an index install.
 Wallet 1.3.0 lacks path= and protect().
@@ -22,12 +22,50 @@ Wallet 1.3.0 lacks path= and protect().
 This is a Codex/ChatGPT instruction skill, separate from a runtime
 `agentic_systems.skill`. It does not install the library or change credentials.
 
+## Pair with the Systems skill
+
+Use a clean project and the two candidate wheels. Install the Systems authoring
+skill with `agentic-systems skill install` and extract this skill alongside it
+under `.agents/skills/agentic-wallet`. Avoid overwriting an existing directory.
+Check the environment with `agentic-systems doctor`. Use `agentic-wallet doctor`
+after selecting a destination. It reads identity and storage configuration,
+which may involve AWS for S3. Neither default command performs inference.
+
+For a first check use an empty local directory, with no S3 configuration.
+Run the following Python blocks in separate processes from the same directory.
+
+```python
+import agentic_systems as toolkit
+import agentic_wallet as aw
+
+@toolkit.tool
+def double(value: int) -> dict:
+    """Double a counter."""
+    return {"value": 2 * value}
+
+actor = toolkit.Agent("counter", runtime=toolkit.runtime(provider="python-runtime"),
+                      skills=(toolkit.skill(name="math", tools=(double,)),))
+with aw.capture(path="./skill-check") as wallet:
+    result = actor.run({"value": 3})
+    assert result.ok and result.data["value"] == 6
+    assert wallet.execution(result.execution_id).evidence() == result.evidence()
+```
+
+```python
+import agentic_wallet as aw
+
+reader = aw.open(path="./skill-check")
+history = reader.history()
+assert history.total == 1
+assert reader.execution(history[0].id).evidence()["data"]["value"] == 6
+```
+
 ## Configure and capture
 
 Install into the intended kernel or isolated environment:
 
 ```python
-%pip install "/path/to/agentic_wallet-1.4.1-py3-none-any.whl[monitor]"
+%pip install "/path/to/agentic_systems-2.2.0-py3-none-any.whl" "/path/to/agentic_wallet-1.5.0-py3-none-any.whl[monitor]"
 ```
 
 Restart an existing kernel after upgrading. Omit optional extras when unnecessary.
@@ -94,7 +132,7 @@ live S3 and live inference in the report.
 Real inference requires a specified model, region/endpoint and an authorized
 request or money cap. Create a persistent budget from wallet.budget and wrap
 model work in budget.protect(provider=..., endpoint=...). The guard supports
-openai-runtime, ollama-runtime and bedrock-runtime (IAM or API key), across SDK
+openai-runtime, ollama-runtime, vllm-runtime and bedrock-runtime (IAM or API key), across SDK
 worker threads in the current process. Declare custom endpoints exactly as on
 the runtime. Keep the context open until workers/streams finish; caller timeouts
 do not necessarily kill workers. SDK retries and failures consume reservations.
@@ -108,7 +146,11 @@ Sources: [Wallet PyPI](https://pypi.org/project/agentic-wallet/),
 [Wallet repository](https://github.com/JacoboGGLeon/agentic_wallet),
 [Systems PyPI](https://pypi.org/project/agentic-systems/).
 
-Compatibility update: Wallet 1.4.1 accepts Systems 2.1.10 and 2.1.11, records the actual installed SDK version, and preserves existing S3 identity, evidence and budget names. No inference cap is reset by upgrading.
+Use the same vLLM endpoint for the runtime and budget guard. The default is
+`http://127.0.0.1:8000/v1`. Supported HTTPX and botocore requests are counted.
+Direct HTTP probes such as Doctor fall outside the guard. Read remaining
+attempts with `budget.remaining()` or `budget.status().remaining`. Preserve
+the budget name, limit and destination across restarts.
 
 ## Published ADA validation · 2026-12-17
 
@@ -125,5 +167,5 @@ Bedrock ToolEnvelope data explicitly. A new kernel requires nonce and PID checks
 
 This closes the focused published-wheel validation. The full API/framework/model
 matrix, full Tool/judge retest with the refreshed Bedrock API key and live enterprise
-monitor browser/proxy access remain outside its scope. This skill ZIP is revision
-`ada-20261217` for runtime 1.4.1; original sealed artifacts are preserved.
+monitor browser/proxy access remain outside its scope. The historical skill
+revision `ada-20261217` belongs to Wallet 1.4.1.

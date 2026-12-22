@@ -1,4 +1,4 @@
-# Wallet portable 1.4.1
+# Wallet portable 1.5.0
 
 La autenticación del proveedor de inferencia, la identidad de almacenamiento y
 la ubicación del histórico son decisiones independientes. Este candidato no
@@ -40,6 +40,54 @@ completo mediante rename atómico y bloqueo OS; las reservas nunca sobrescriben
 un slot existente. Requiere un sistema de archivos con bloqueo y rename atómico
 fiables; no se certifican carpetas sincronizadas/NFS sin sus propias pruebas.
 
+## Intercambiar evidencia entre Windows y Studio
+
+La misma URI base de S3 puede resolver a historiales distintos. Wallet
+identifica el principal local y el dominio y espacio de Studio por separado.
+Los presupuestos pertenecen a cada ámbito. Usa la misma identidad y espacio
+para reabrir los registros originales. No copies el directorio interno de Wallet.
+
+Para compartir un resultado sintético entre ámbitos, exporta solo la evidencia
+que hayas revisado. En el proceso de origen usa el identificador de la ejecución
+y un handle abierto en ese ámbito.
+
+```python
+import hashlib
+import json
+from pathlib import Path
+
+evidence = wallet.execution(execution_id).evidence()
+payload = json.dumps(evidence, sort_keys=True, allow_nan=False).encode("utf-8")
+with Path("evidence.json").open("xb") as output:
+    output.write(payload)
+print(execution_id, hashlib.sha256(payload).hexdigest())
+```
+
+Transfiere el archivo por un canal autorizado. Si solo Studio tiene IAM,
+sube el archivo a Studio y desde allí usa un prefijo de intercambio privado
+en S3, separado de los registros de Wallet. Para el recorrido inverso,
+descarga la exportación desde S3 en Studio y transfiérela a Windows.
+En el destino compara con el identificador y el SHA-256 recibidos por
+un canal de confianza independiente del archivo.
+
+```python
+import hashlib
+import json
+from pathlib import Path
+
+payload = Path("evidence.json").read_bytes()
+if hashlib.sha256(payload).hexdigest() != expected_sha256:
+    raise ValueError("Unexpected file digest")
+snapshot = json.loads(payload)
+if snapshot["execution_id"] != expected_id:
+    raise ValueError("Unexpected execution")
+print(snapshot["ok"], snapshot["data"])
+```
+
+Esto verifica una copia, sin importar registros ni trasladar reservas.
+La evidencia puede contener entradas y salidas sensibles. Limita el acceso
+al archivo tanto en tránsito como en el destino.
+
 ## Presupuesto independiente del proveedor
 
 ```python
@@ -59,8 +107,9 @@ with presupuesto.protect(provider="bedrock-runtime"):
 
 El guard coincide con una ruta de inferencia y reserva antes de cada intento de
 transporte; incluye fallos, reintentos de SDK y redirecciones HTTPX. Usa HTTPX
-para OpenAI/Ollama y botocore para Bedrock. No lee ni exporta keys, headers o
+para OpenAI/Ollama/vLLM y botocore para Bedrock. No lee ni exporta keys, headers o
 cuerpos de solicitudes. Los endpoints deben ser URLs sin credenciales/query.
+vLLM usa `http://127.0.0.1:8000/v1` por defecto. Si cambias la URL, usa el mismo `endpoint` en el runtime y en `budget.protect(provider="vllm-runtime", endpoint=url)`.
 OpenAI usa `https://api.openai.com/v1` por defecto; Ollama usa
 `http://127.0.0.1:11434`. Para proxies, Ollama cloud u otros endpoints hay que
 declarar `endpoint=` con el mismo valor que usa el runtime. Bedrock sin endpoint

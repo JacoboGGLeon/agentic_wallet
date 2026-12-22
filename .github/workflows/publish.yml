@@ -6,7 +6,7 @@ on:
         description: Version to publish (must match the built distributions)
         required: true
         type: string
-        default: '1.4.1'
+        default: '1.5.0'
 permissions:
   contents: read
 concurrency:
@@ -39,7 +39,7 @@ jobs:
           path: paired-sdk
       - name: Require the published SDK dependency and compare executable payload
         run: |
-          python -m pip download --no-deps --no-cache-dir --only-binary=:all: --dest published-sdk 'agentic-systems==2.1.11'
+          python -m pip download --no-deps --no-cache-dir --only-binary=:all: --dest published-sdk 'agentic-systems==2.2.0'
           python - <<'PY'
           from pathlib import Path
           import zipfile

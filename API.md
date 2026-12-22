@@ -1,13 +1,18 @@
-# API pública — agentic-wallet 1.4.1
+# API pública — agentic-wallet 1.5.0
 
 La API de 1.3.0 se conserva. Las entradas `configure`, `activate`, `open` y
 `capture` aceptan ahora `path=` como alternativa excluyente a `s3=`. `session=`
 configura solo el acceso S3; no es la sesión del proveedor de inferencia.
 
 `budget.protect(provider=..., endpoint=None)` añade un contexto de protección
-de solicitudes para `openai-runtime`, `ollama-runtime` y `bedrock-runtime`
+de solicitudes para `openai-runtime`, `ollama-runtime`, `vllm-runtime` y `bedrock-runtime`
 (IAM o API key). Lee [PORTABILITY.md](PORTABILITY.md) para identidad,
 alcance por proceso, rutas y garantías del contador.
+
+Con Systems 2.2.0, protege vLLM con el mismo endpoint del runtime. Por defecto se usa
+`http://127.0.0.1:8000/v1`. El guard cubre HTTPX y botocore en este proceso.
+Las llamadas HTTP directas, incluidas las de Doctor, quedan fuera. Para Python
+sin inferencia basta la captura. Wallet también admite Systems 2.1.10 y 2.1.11.
 
 La entrada es `agentic_wallet`. Tras abrir o activar la wallet, las operaciones
 de uso habitual parten de un único objeto `Wallet`. Los argumentos de
@@ -27,16 +32,36 @@ budget.check_available()
 budget.status()
 ```
 
+## CLI
+
+Instala los dos wheels [según la guía](README.md#install-the-candidate).
+Puedes sustituir `agentic-wallet` por `python -m agentic_wallet.cli`.
+
+| Comando | Comportamiento |
+| --- | --- |
+| `configure --path ./mi-wallet --timezone UTC` | Guarda el destino local absoluto y la zona. La zona predeterminada es America/Mexico_City. |
+| `configure --s3 s3://bucket/prefijo/` | Sustituye el destino por un prefijo autorizado. Elige una sola opción entre `--s3` y `--path`. |
+| `doctor` | Muestra un JSON de identidad, destino, modo y captura. Abre en lectura. S3 puede requerir consultas de identidad a AWS. |
+| `monitor --port 8767` | Requiere el extra monitor. Acepta puertos 1024–65535 y `--base-url` para la ruta de Jupyter. Detén el servicio con Ctrl+C. |
+
+Usa `AGENTIC_WALLET_CONFIG` para aislar la configuración. Sin destino
+explícito se busca primero S3 en el entorno y en el archivo, después la
+ruta local en el entorno y en el archivo. Para usar almacenamiento local,
+retira cualquier selección de S3. La clave histórica `Destino S3` también
+puede contener una URI local. Comparte el diagnóstico solo tras revisar
+las rutas y la identidad. Ningún comando realiza inferencia.
+
 ## Objetos y resultados
 
 | Operación | Devuelve | Efecto |
 |---|---|---|
-| `agentic_wallet.configure(s3=..., timezone=...)` | `Path` | Guarda destino y zona; no credenciales |
+| `agentic_wallet.configure(path=..., timezone=...)` o `configure(s3=..., timezone=...)` | `Path` | Guarda solo destino y zona |
 | `agentic_wallet.activate(...)` | `Wallet` | Habilita captura en el proceso |
 | `agentic_wallet.open(...)` | `Wallet` | Solo lectura; no activa captura |
 | `agentic_wallet.capture(...)` | contexto de `Wallet` | Captura dentro del bloque |
 | `wallet.history(...)` | `History` | Consulta raíces únicas |
-| `wallet.execution(id)` | `Execution` | Consulta raíz o participante |
+| `wallet.execution(execution_id)` | `Execution` | Consulta raíz o participante |
+| `wallet.record(kind=..., payload=..., source_ref=None)` | `RecordReceipt` | Guarda un registro explícito en la wallet de escritura |
 | `wallet.usage(...)` | `Usage` | Consulta consumo sin duplicar hijos |
 | `wallet.status()` | informe `Status` | Muestra estado del handle |
 | `wallet.budget(name=..., limit=..., session=None, spec=None)` | `Budget` | Crea o recupera configuración persistente |
@@ -48,12 +73,14 @@ budget.status()
 
 `name` es un identificador explícito; `limit` es un entero positivo. Ambos,
 junto con el ID, son de solo lectura. La misma configuración devuelve el mismo
-handle en esa wallet y reutiliza las reservas guardadas en S3.
+handle en esa wallet y reutiliza las reservas en el destino local o S3.
 
 `spec` es un diccionario JSON opcional de metadatos inmutables. Describe el
 presupuesto: no configura ni restringe por sí mismo el modelo, la región o los
 tokens. Esos parámetros se configuran en el runtime del SDK. El límite se aplica
-a los intentos Bedrock de la sesión vinculada, incluidos fallos y reintentos.
+a los intentos protegidos, incluidos fallos y reintentos. Usa
+`with budget.protect(provider=..., endpoint=...):` durante toda la ejecución.
+La conexión mediante `session=` se aplica específicamente a Bedrock.
 
 Vincular `session` es opcional. Si se proporciona, debe hacerse **antes de crear
 los clientes o actores que usarán esa sesión**. La biblioteca instala el evento
@@ -66,7 +93,7 @@ configurar la nueva y crear clientes/actores nuevos. `detach_budget` invalida
 también el callback copiado en clientes existentes, sin borrar reservas. Una
 reserva ya iniciada puede terminar. `deactivate()` no retira el presupuesto.
 
-| Operación | Devuelve | Escribe en S3 |
+| Operación | Devuelve | Escribe en el destino |
 |---|---|---|
 | `budget.used()` | `int` | No |
 | `budget.remaining()` | `int` | No |
@@ -75,8 +102,8 @@ reserva ya iniciada puede terminar. `deactivate()` no retira el presupuesto.
 | `budget.reserve()` | URI `str` | Sí; uso manual avanzado |
 
 `check_available` es una comprobación previa, no una reserva. Otra ejecución
-puede consumir capacidad después de comprobarla. La reserva condicional en S3
-sigue siendo la autoridad del límite concurrente. No hay reinicio automático.
+puede consumir capacidad después de comprobarla. El límite depende de la reserva
+en el destino configurado. No hay reinicio automático.
 
 `BudgetStatus` es un snapshot inmutable con `id`, `name`, `limit`, `used`,
 `remaining` y `exhausted`. Sus claves de exportación son estables en inglés;

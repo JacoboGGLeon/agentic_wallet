@@ -98,6 +98,7 @@ def test_local_concurrent_reservations_and_persistent_settings(local_wallet, tmp
 
 
 @pytest.mark.parametrize(('provider', 'url'), [
+    ('vllm-runtime', 'http://127.0.0.1:8000/v1/chat/completions'),
     ('openai-runtime', 'https://api.openai.com/v1/chat/completions'),
     ('ollama-runtime', 'http://127.0.0.1:11434/api/chat'),
     ('ollama-runtime', 'http://127.0.0.1:11434/v1/chat/completions'),
@@ -161,8 +162,9 @@ def test_guard_rejects_competing_budget_and_bad_endpoints(local_wallet):
     assert one.used() == two.used() == 0
 
 
+@pytest.mark.parametrize('backend', ['local', 's3-simulated'])
 @pytest.mark.parametrize('auth', ['v4', 'bearer'])
-def test_real_boto_transport_iam_and_api_key(local_wallet, monkeypatch, tmp_path, auth):
+def test_real_boto_transport_iam_and_api_key(backend, monkeypatch, tmp_path, auth):
     """Real botocore HTTP to a loopback server, never to AWS inference."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     import threading
@@ -201,15 +203,25 @@ def test_real_boto_transport_iam_and_api_key(local_wallet, monkeypatch, tmp_path
     session.set_credentials('synthetic-key', 'synthetic-secret')
     client = session.create_client('bedrock-runtime', region_name='us-east-2', endpoint_url=endpoint, verify=str(ca_path),
                                    config=Config(signature_version=auth, retries={'total_max_attempts': 1}))
-    budget = local_wallet.budget(name='boto-' + auth, limit=1)
     try:
-        with budget.protect(provider='bedrock-runtime', endpoint=endpoint):
-            args = dict(modelId='synthetic-model', messages=[{'role': 'user', 'content': [{'text': 'hello'}]}])
+        from uuid import uuid4
+        if backend == 's3-simulated':
+            import test_native_api  # installs the synthetic boto3 storage session
+            location = dict(s3=f's3://offline-wallet-tests/boto/{uuid4().hex}/')
+        else:
+            location = dict(path=tmp_path / 'wallet')
+        args = dict(modelId='synthetic-model', messages=[{'role': 'user', 'content': [{'text': 'hello'}]}])
+        with aw.capture(**location) as wallet, wallet.budget(
+            name='boto-' + auth, limit=1
+        ).protect(provider='bedrock-runtime', endpoint=endpoint):
             assert client.converse(**args)['output']['message']['content'][0]['text'] == 'ok'
-            with pytest.raises(aw.BudgetExceeded):
+        with aw.capture(**location) as wallet:
+            budget = wallet.budget(name='boto-' + auth, limit=1)
+            assert budget.used() == 1
+            with budget.protect(provider='bedrock-runtime', endpoint=endpoint), pytest.raises(aw.BudgetExceeded):
                 client.converse(**args)
+            assert budget.used() == 1
         assert seen == ['Bearer' if auth == 'bearer' else 'AWS4-HMAC-SHA256']
-        assert budget.used() == 1
     finally:
         client.close()
         server.shutdown()

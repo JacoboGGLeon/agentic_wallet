@@ -8,6 +8,38 @@ from agentic_wallet import cli
 from agentic_wallet import monitor
 
 
+@pytest.mark.parametrize('command', ['configure', 'doctor', 'monitor'])
+def test_cli_rejects_invalid_settings_without_echoing_values(monkeypatch, capsys, tmp_path, command):
+    config = tmp_path / 'config.json'
+    monkeypatch.setenv('AGENTIC_WALLET_CONFIG', str(config))
+    for key in ('AGENTIC_WALLET_S3', 'AGENTIC_WALLET_PATH'):
+        monkeypatch.delenv(key, raising=False)
+    secret = "TEST_VALUE_DO_NOT_ECHO"
+    config.write_text(json.dumps({'path': str(tmp_path), 'timezone': 'UTC' if command == 'monitor' else secret}))
+    before = config.read_bytes()
+    options = {'doctor': [], 'monitor': ['--base-url', 'https://example.invalid/?key=' + secret],
+               'configure': ['--path', str(tmp_path), '--timezone', secret]}
+    monkeypatch.setattr('sys.argv', ['agentic-wallet', command, *options[command]])
+    with pytest.raises(SystemExit) as caught:
+        cli.main()
+    assert caught.value.code == 1
+    out, err = capsys.readouterr()
+    assert not out and 'agentic-wallet:' in err and secret not in err and 'Traceback' not in err
+    assert config.read_bytes() == before
+
+
+def test_doctor_masks_aws_error(monkeypatch, capsys):
+    from botocore.exceptions import ClientError
+    error = ClientError({'Error': {'Code': 'Denied', 'Message': 'TEST_VALUE_DO_NOT_ECHO'}}, 'GetCallerIdentity')
+    monkeypatch.setattr(aw, 'open', Mock(side_effect=error))
+    monkeypatch.setattr('sys.argv', ['agentic-wallet', 'doctor'])
+    with pytest.raises(SystemExit) as caught:
+        cli.main()
+    assert caught.value.code == 1
+    out, err = capsys.readouterr()
+    assert not out and 'AWS session' in err and 'TEST_VALUE_DO_NOT_ECHO' not in err
+
+
 def test_cli_configure_dispatches_only_explicit_settings(monkeypatch, capsys):
     configure = Mock(return_value='config.json')
     monkeypatch.setattr(aw, 'configure', configure)
@@ -70,7 +102,10 @@ def test_monitor_launch_timeout_cleans_up_process(monkeypatch):
     process = Mock()
     process.poll.return_value = None
     process.wait.return_value = 0
-    with patch.object(monitor.socket, 'socket') as sock, \
+    # Reach the timeout path even in a base install. The missing-extra
+    # branch has a separate test and no real dashboard is started here.
+    with patch.object(monitor.importlib.util, 'find_spec', return_value=object()), \
+         patch.object(monitor.socket, 'socket') as sock, \
          patch.object(monitor.subprocess, 'Popen', return_value=process), \
          patch.object(monitor.time, 'monotonic', side_effect=[0, 21]):
         sock.return_value.__enter__.return_value.connect_ex.return_value = 1

@@ -1,4 +1,4 @@
-# Wallet 1.4.1 portable API notes
+# Wallet 1.5.0 portable API notes
 
 Use activate/open/capture with s3= for AWS storage or path= for local files.
 Their session= argument is the storage session. Inference uses separate runtime
@@ -11,8 +11,10 @@ with budget.protect(provider="ollama-runtime", endpoint=OLLAMA_ENDPOINT):
     result = actor.run(input_data)
 ```
 
-protect accepts openai-runtime, ollama-runtime and bedrock-runtime. It uses
-HTTPX for OpenAI/Ollama and botocore for Bedrock, independent of IAM/API key.
+protect accepts openai-runtime, ollama-runtime, vllm-runtime and bedrock-runtime.
+Use `budget.protect(provider="vllm-runtime", endpoint=base_url)` with the runtime URL.
+The default vLLM URL is http://127.0.0.1:8000/v1. The guard uses HTTPX for
+OpenAI/Ollama/vLLM and botocore for Bedrock with IAM or API key.
 OpenAI defaults to https://api.openai.com/v1; Ollama defaults to
 http://127.0.0.1:11434. Declare cloud/proxy endpoints explicitly. Matching traffic
 in the whole process shares the active budget. Other processes need their own
