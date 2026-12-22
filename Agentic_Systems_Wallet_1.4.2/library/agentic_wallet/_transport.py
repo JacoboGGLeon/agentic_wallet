@@ -10,14 +10,15 @@ from .errors import ConfigurationError
 _LOCK = RLock()
 _GUARDS = []
 _INSTALLED = False
-_PROVIDERS = {'openai-runtime', 'ollama-runtime', 'bedrock-runtime'}
+_PROVIDERS = {'openai-runtime', 'ollama-runtime', 'bedrock-runtime', 'vllm-runtime'}
 
 
 def _route(provider, endpoint):
     if provider not in _PROVIDERS:
-        raise ValueError('provider must be openai-runtime, ollama-runtime or bedrock-runtime')
+        raise ValueError('provider must be openai-runtime, ollama-runtime, bedrock-runtime or vllm-runtime')
     if endpoint is None:
         endpoint = {'openai-runtime': 'https://api.openai.com/v1',
+                    'vllm-runtime': 'http://127.0.0.1:8000/v1',
                     'ollama-runtime': 'http://127.0.0.1:11434'}.get(provider)
     if endpoint is None:
         return None
@@ -46,7 +47,7 @@ def _matches(provider, route, method, url):
     path = parsed.path.rstrip('/')
     if provider == 'bedrock-runtime':
         return bool(re.fullmatch(r'/model/[^/]+/(converse|converse-stream|invoke|invoke-with-response-stream)', path))
-    if provider == 'openai-runtime':
+    if provider in {'openai-runtime', 'vllm-runtime'}:
         return path.endswith(('/chat/completions', '/responses', '/embeddings', '/completions'))
     return path.endswith(('/chat/completions', '/api/chat', '/api/generate', '/api/embed', '/api/embeddings', '/embeddings'))
 

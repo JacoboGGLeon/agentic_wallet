@@ -1,4 +1,4 @@
-# Wallet portable 1.4.1
+# Wallet portable 1.5.0
 
 La autenticación del proveedor de inferencia, la identidad de almacenamiento y
 la ubicación del histórico son decisiones independientes. Este candidato no
@@ -59,8 +59,9 @@ with presupuesto.protect(provider="bedrock-runtime"):
 
 El guard coincide con una ruta de inferencia y reserva antes de cada intento de
 transporte; incluye fallos, reintentos de SDK y redirecciones HTTPX. Usa HTTPX
-para OpenAI/Ollama y botocore para Bedrock. No lee ni exporta keys, headers o
+para OpenAI/Ollama/vLLM y botocore para Bedrock. No lee ni exporta keys, headers o
 cuerpos de solicitudes. Los endpoints deben ser URLs sin credenciales/query.
+vLLM usa `http://127.0.0.1:8000/v1` por defecto. Si cambias la URL, usa el mismo `endpoint` en el runtime y en `budget.protect(provider="vllm-runtime", endpoint=url)`.
 OpenAI usa `https://api.openai.com/v1` por defecto; Ollama usa
 `http://127.0.0.1:11434`. Para proxies, Ollama cloud u otros endpoints hay que
 declarar `endpoint=` con el mismo valor que usa el runtime. Bedrock sin endpoint

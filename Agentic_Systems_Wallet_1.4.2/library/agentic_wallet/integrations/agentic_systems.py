@@ -214,8 +214,8 @@ def enable(*, wallet=None, wallet_factory=None):
     with _LOCK:
         if _ORIGINALS:
             raise RuntimeError("Agentic Wallet instrumentation is already enabled; disable before reconfiguration.")
-        if version("agentic-systems") not in {"2.1.10", "2.1.11"}:
-            raise RuntimeError("This adapter requires Agentic Systems 2.1.10 or 2.1.11.")
+        if version("agentic-systems") not in {"2.1.10", "2.1.11", "2.2.0"}:
+            raise RuntimeError("This adapter requires Agentic Systems 2.1.10, 2.1.11 or 2.2.0.")
         import agentic_systems as sdk
         import sys
         legacy = sys.modules.get("ada_wallet.integrations.agentic_systems")

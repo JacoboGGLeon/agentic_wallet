@@ -1,5 +1,11 @@
 # Cambios
 
+## 1.5.0 (en preparación)
+
+- Compatibilidad con Systems 2.2.0, 2.1.11 y 2.1.10.
+- Presupuestos persistentes para vllm-runtime sobre HTTPX en almacenamiento local y S3.
+- Se conservan el formato de evidencia y los contadores existentes.
+
 ## 1.4.0
 
 - SDK fijado a Agentic Systems 2.1.10 con evidencia de cada retry.

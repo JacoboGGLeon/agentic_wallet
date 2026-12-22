@@ -1,8 +1,7 @@
-# Release 1.4.1
+# Preparing Wallet 1.5.0
 
-Version 1.4.1 supports Agentic Systems 2.1.10 and 2.1.11; release validation pairs
-it with 2.1.11. Publication identity is recorded
-in the versioned GitHub release manifest and CI evidence.
+Wallet 1.5.0 targets Agentic Systems 2.2.0 and retains support for 2.1.10 and 2.1.11.
+Record the publication identity in the versioned release manifest and CI evidence.
 Publish Agentic Systems first, using its reviewed exact-main-commit quality,
 mutation and sealed-artifact promotion gates. Wallet CI tests this pair using a
 pinned SDK release source commit, then verifies that the published dependency
@@ -14,8 +13,10 @@ that workflow through the existing Trusted Publisher. Never rebuild or overwrite
 an already published version. Keep failed CI attempts and candidate live evidence.
 
 The skill in skills/agentic-wallet retains the original logo. Export its versioned
-ZIP as a separate release asset. The GitHub and PyPI descriptions include direct
-versioned skill download links and executable public-API examples.
+ZIP as a separate release asset. Verify that the public download matches the
+reviewed archive before linking it in public installation instructions.
+
+## Historical checks for 1.4.1
 
 Candidate ADA evidence verified S3 recovery, readback from another kernel and
 persistent request budgets. One positive T047 judge returned Markdown-wrapped JSON
