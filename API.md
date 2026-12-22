@@ -2,7 +2,7 @@
 
 [Inicio](README.md) · [Identidad y almacenamiento](PORTABILITY.md) · [Pruebas](TESTING.md)
 
-En la [investigación de discrepancias](README.md#from-zero-to-hero), recupera el Environment con `reader.execution(execution_id).result()`. Su método `lineage().to_dict()` permite identificar cada llamada a la Tool. La lectura funciona sin reactivar la captura ni consumir solicitudes.
+En la [investigación de discrepancias](INVOICE_AUDIT.md), recupera el Environment con `reader.execution(execution_id).result()`. Su método `lineage().to_dict()` permite identificar cada llamada a la Tool. La lectura funciona sin reactivar la captura ni consumir solicitudes.
 
 Usa `path=` o `s3=` para elegir un destino en `configure`, `activate`, `open` y `capture`. En las operaciones con sesión, `session=` configura el acceso a S3. La inferencia se configura en el actor.
 

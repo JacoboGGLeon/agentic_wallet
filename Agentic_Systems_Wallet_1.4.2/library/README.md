@@ -12,11 +12,11 @@
 
 **Keep an execution record after Python exits and put a persistent limit on model requests.** Agentic Wallet captures runs from [Agentic Systems](https://github.com/JacoboGGLeon/agentic_systems) in a local directory or Amazon S3. Look up a run by ID, inspect its nested evidence and account for retries across sessions.
 
-**Yesterday you flagged $200. This morning Finance wants to know why the file says $250.**
+**Yesterday the bakery took three orders. Only one reached the baker.**
 
-The notebook kernel has restarted. You're on a different shift. Can you account for the extra $50 without running the investigation again?
+Open a saved receipt after a restart, follow the stock check and find the one-peso mistake before the next shift.
 
-[Install](#installation) · [Build the example](#from-zero-to-hero) · [Storage](#two-storage-patterns) · [Tutorials](#tutorials) · [API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md) · [CLI](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md#cli)
+[Install](#installation) · [Build the example](#from-zero-to-hero) · [Storage](#two-storage-patterns) · [Tutorials](#tutorials) · [API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md) · [CLI](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md#cli) · [Skill](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/skills/agentic-wallet/SKILL.md)
 
 ## Installation
 
@@ -97,203 +97,182 @@ Choose one of `path=` and `s3=`. A boto3 session resolves AWS credentials and re
 
 ## From zero to hero
 
-### Level 1 — Five minutes before you log off
+### The first receipt of the day
 
-Maya from Finance has a favor to ask.
+The owner lays a handwritten ticket on the counter. Four conchas, 73 pesos. Yesterday's cashier remembers charging 72. Python has restarted. Can you see what the bakery actually calculated?
 
-> “I'm taking this to the morning meeting. Can I open the original numbers on my own?”
+If you saved the shift in [Agentic Systems](https://github.com/JacoboGGLeon/agentic_systems#from-zero-to-hero), keep `receipt.txt` and `my-wallet` in place. **Go straight to the reader below.** The ID on the receipt selects the first order even if more have come in since.
 
-Rewind to yesterday's first delivery. You were billed for 100 units at $25 each. Only 92 arrived. This time you'll keep the first calculation as soon as you make it.
+<details>
+<summary>Starting here? Create the three orders once, offline.</summary>
 
-*Start in a fresh directory with the paired wheels. Save Levels 1 through 3 as `audit.py`. This shorter version of the [Systems investigation](https://github.com/JacoboGGLeon/agentic_systems#from-zero-to-hero) follows the quantities. It runs offline.*
+In a fresh directory with the paired packages, save the following as `bakery.py` and run `python bakery.py`. Each example starts with eight conchas priced at 18 pesos. The capture block keeps all three decisions. Close Python after you see `3 orders saved`.
 
 ```python
 import agentic_systems as toolkit
-import agentic_wallet as walletkit
 
 @toolkit.tool
-def reconcile(invoiced: int, received: int, unit_usd: int) -> dict:
-    """Flag billed units missing from the delivery."""
-    if min(invoiced, received, unit_usd) < 0:
-        raise ValueError("Quantities and price must be nonnegative")
-    missing = max(invoiced - received, 0)
-    return {"missing": missing, "disputed_usd": missing * unit_usd}
+def prepare(quantity: int) -> dict:
+    """Record a prepared order."""
+    return {"quantity": quantity, "status": "ready"}
 
-invoice = {"invoiced": 100, "received": 92, "unit_usd": 25}
-
-with walletkit.capture(path="./my-wallet") as wallet:
-    result = reconcile.run(invoice)
-    assert result.ok and result.data == {"missing": 8, "disputed_usd": 200}
-    assert wallet.execution(result.execution_id).evidence() == result.evidence()
-    print(f"Saved the first finding: ${result.data['disputed_usd']}.")
-```
-
-```text
-Saved the first finding: $200.
-```
-
-### Level 2 — One invoice becomes a batch
-
-Two more receiving slips land on your desk. The first says 98 units arrived. The other says 90. Both invoices bill 100. Maya wants to review the day's discrepancies together as soon as they reach $250.
-
-You gather all three deliveries in an Environment. The first invoice is part of the batch, so its standalone calculation stays separate from the running total.
-
-```python
 from pydantic import BaseModel
 
-class Invoice(BaseModel):
-    invoiced: int
-    received: int
-    unit_usd: int
-    missing: int = 0
-    disputed_usd: int = 0
-    action: str = "pending"
+class Order(BaseModel):
+    quantity: int | None = None
+    status: str = "new"
+    total: int = 0
 
-steps = toolkit.Graph(Invoice)
-steps.add_node("compare", reconcile)
-steps.add_edge(toolkit.START, "compare")
-steps.add_edge("compare", toolkit.END)
-audit = toolkit.System("invoice_review", graph=steps)
+@toolkit.tool(input_schema=Order)
+def check(order: Order, *, context: toolkit.Context) -> dict:
+    """Check availability before promising an order."""
+    n = order.quantity
+    if n is None or n <= 0:
+        return {"status": "ask"}
+    if n > context.data["stock"]:
+        return {"status": "ask owner"}
+    return {"status": "confirmed", "total": n * context.data["price"]}
 
-batch = toolkit.Graph(Invoice)
-batch.add_node("audit", audit)
-batch.add_edge(toolkit.START, "audit")
-batch.add_edge("audit", toolkit.END)
+morning = toolkit.Context({"price": 18, "stock": 8})
 
-def update(state, record, result):
-    return {"usd": state["usd"] + result.data["disputed_usd"]}
+inventory = toolkit.Graph(Order)
+inventory.add_node("check", check)
+inventory.add_edge(toolkit.START, "check")
+inventory.add_edge("check", toolkit.END)
+stock = toolkit.Agent("Inventory", graph=inventory,
+                      skills=(toolkit.skill(name="availability", tools=(check,)),))
 
-def stop(state, result):
-    return state["usd"] >= 250
+flow = toolkit.Graph(Order)
+flow.add_node("inventory", stock)
+flow.add_node("prepare", prepare)
+flow.add_edge(toolkit.START, "inventory")
+flow.add_conditional_edges("inventory",
+    lambda order: "prepare" if order.status == "confirmed" else toolkit.END,
+    ["prepare", toolkit.END])
+flow.add_edge("prepare", toolkit.END)
+bakery = toolkit.System("bakery", graph=flow, context=morning)
 
-queue = toolkit.Environment(
-    "queue", graph=batch,
-    records=(invoice, dict(invoice, received=98), dict(invoice, received=90)),
-    state={"usd": 0}, update=update, stop=stop, max_steps=3,
-)
+def save_shift():
+    from pathlib import Path
+    import agentic_wallet as walletkit
+
+    with walletkit.capture(path="./my-wallet") as wallet:
+        for n in (4, None, 12):
+            order = bakery.run({"quantity": n})
+            if n == 4:
+                Path("receipt.txt").write_text(order.execution_id, encoding="utf-8")
+        print(wallet.history().total, "orders saved")
+
+save_shift()
 ```
 
-```mermaid
-flowchart LR
-    accTitle: Two invoices reach the review limit and leave a trace for the reviewer
-    A["Environment"] --> B["Invoice 1 · USD 200"]
-    A --> C["Invoice 2 · USD 50"]
-    B --> D["Stop at USD 250"]
-    C --> D
-    D --> E["Inspect lineage"]
-```
+</details>
 
-### Level 3 — A correction arrives just before closing
+### Open yesterday's order
 
-The supplier has promised to ship replacements on Friday. Then someone submits a corrected count of **−1**. You want Maya to see why the correction failed as well as where the batch stopped.
-
-Activate Wallet once. Run the batch and the correction. Save their IDs so Maya can open the exact records even if the night shift adds more.
-
-```python
-from pathlib import Path
-
-wallet = walletkit.activate(path="./my-wallet")
-try:
-    batch_result = queue.run()
-    rejected = audit.run(dict(invoice, received=-1))
-    assert batch_result.ok and batch_result.data["summary"]["state"]["usd"] == 250
-    assert not rejected.ok
-    assert wallet.execution(rejected.execution_id).evidence() == rejected.evidence()
-finally:
-    wallet.deactivate()
-
-Path("invoice-ids.txt").write_text(
-    batch_result.execution_id + "\n" + rejected.execution_id, encoding="utf-8"
-)
-```
-
-Run `python audit.py`. You can close Python now. Maya has two IDs in `invoice-ids.txt`. Wallet has the original Tool run, the batch and the failed correction.
-
-### Level 4 — The next morning, the kernel is empty
-
-Maya opens the notebook. All the variables are gone. She still has the Wallet directory and your two IDs.
-
-She saves this as `review.py` and runs `python review.py` from the same directory under the same storage identity. Watch what she can recover without importing your invoice code.
+Save this as `review.py` and run `python review.py` in the same directory under the same storage identity. You only need the receipt, Wallet and the installed SDK. The bakery code can stay closed.
 
 ```python
 from pathlib import Path
 import agentic_wallet as walletkit
 
-ids = Path("invoice-ids.txt").read_text(encoding="utf-8").splitlines()
 reader = walletkit.open(path="./my-wallet")
-execution = reader.execution(ids[0])
-round_result = execution.result()
-assert round_result.evidence() == execution.evidence()
-assert reader.execution(ids[1]).evidence()["errors"]
-
-trace = round_result.lineage(question="Why did the queue stop?").to_dict()
-assert trace["execution_id"] == round_result.execution_id
-checks = [step for step in trace["steps"]
-          if step["kind"] == "tool" and step["title"] == "reconcile"]
-amounts = [step["evidence"]["output"]["data"]["disputed_usd"] for step in checks]
-assert amounts == [200, 50]
-print(" + ".join(f"${amount}" for amount in amounts), "=", f"${sum(amounts)}")
+receipt = Path("receipt.txt").read_text(encoding="utf-8")
+execution = reader.execution(receipt)
+order = execution.result()
+print(order.data["quantity"], "conchas /", order.data["total"], "MXN")
 ```
 
 ```text
-$200 + $50 = $250
+4 conchas / 72 MXN
 ```
 
-There it is. The second truck was short by two units. Maya can point to both calculations in the saved lineage. The third invoice never ran.
+The handwritten total is off by one peso. The record tells you what the system calculated. To confirm what changed hands, you'd still need the till.
 
-### Level 5 — Did the rejected correction change the total?
+### Did the baker make twelve more?
 
-Maya appends this block to `review.py` to check which runs belong together.
+The owner remembers another customer asking for twelve. There were only eight on the shelf. Append this to `review.py`. In the fresh example, the last order is the request for twelve.
 
 ```python
-latest = reader.latest()
-assert latest is not None
-history = reader.history()
-assert history.total >= 3
-history.show()
-reader.usage().show()
+def show_route(result):
+    calls = [s["title"] for s in result.lineage().to_dict()["steps"]
+             if s["kind"] == "tool"]
+    print(result.data["status"], "/", " -> ".join(calls))
+
+show_route(order)
+show_route(reader.latest().result())
 ```
 
-In the fresh directory, the first pass shows **three records**. The rejected count has its own error record. The two calculations that made up $250 belong to the batch. The original $200 check appears separately, so adding up every record would double-count the first delivery.
+```text
+ready / check -> prepare
+ask owner / check
+```
 
-Use `reader.latest(name=..., status=...)` for the newest matching root by start time. Empty queries return `None`. An execution can be incomplete. If its evidence cannot round-trip through the installed SDK, `execution.result()` raises `walletkit.CaptureError`. Inspect `execution.evidence()` for the saved snapshot.
+The second route ends at Inventory. Nobody recorded a preparation for twelve. One customer never said how many they wanted. You'll find that request between the other two in the history.
 
-History counts unique root executions. Select an execution to inspect nested participants without counting their usage a second time. Capture supports Agent, System, Environment and Eval runs, including compiled executions.
+```mermaid
+flowchart TD
+    accTitle: Three saved decisions and only one preparation
+    W[Wallet history] --> A[Four conchas]
+    W --> B[No quantity]
+    W --> C[Twelve conchas]
+    A --> D[Prepared for 72 pesos]
+    B --> E[Ask how many]
+    C --> F[Ask the owner]
+```
 
-### Level 6 — How many requests did the morning meeting cost?
+### What did the shift cost?
 
-Maya has four model requests available for following up with suppliers. She wants to know how many are left after opening yesterday's records.
-
-Append this block to `audit.py` and run it again. You'll add three more local records. The budget persists across runs.
+Append the last two lines and run `review.py` again.
 
 ```python
+usage = reader.usage().to_dict()
+print(usage["execution_count"], "orders /", usage["model_requests"], "model calls")
+```
+
+```text
+3 orders / 0 model calls
+```
+
+All three orders used quantities supplied directly to Python. Reading the records leaves the totals unchanged.
+
+**What changes when the cashier understands natural language?** In the original bakery notebook, Wallet 1.4.1 captured 12 root executions with Systems 2.1.11 in personal SageMaker Studio. They included four structured orders, five requests to Amazon Nova Pro, one Environment and two Evals. One Eval deliberately expected 73 pesos and failed. Reopening the first text order in a new process still showed 72 pesos.
+
+| Recorded in that run | Result |
+| --- | ---: |
+| Model requests before and after readback | 5 → 5 |
+| Input tokens | 783 |
+| Output tokens | 75 |
+| Total tokens | 858 |
+
+### Give tomorrow's cashier a limit
+
+Five people asked for bread in their own words. The owner wants to allow five model attempts next shift, including retries. Run this block separately. It checks capacity without spending a slot.
+
+```python
+import agentic_wallet as walletkit
+
 with walletkit.capture(path="./my-wallet") as wallet:
-    budget = wallet.budget(name="invoice-demo-v1", limit=4)
-    before = budget.used()
+    budget = wallet.budget(name="morning-shift", limit=5)
     budget.check_available()
-    assert budget.remaining() == 4 - before
-    assert budget.used() == before
-    budget.status().show()
-    print(f"Requests remaining: {budget.remaining()}")
+    print("Attempts remaining:", budget.remaining())
 ```
 
 ```text
-Requests remaining: 4
+Attempts remaining: 5
 ```
 
-All four are still available. Maya walks into the meeting with the original counts, the failed correction and an explanation for every dollar. She hasn't spent a single model request.
-
-A budget name identifies a persistent counter in its scope. Reopening that budget preserves previous usage. A check only observes capacity. Each matching request under protection reserves a slot before sending, including attempts that fail or retry.
+Reuse the same budget name to keep the counter across restarts. A retry after a failed request spends a second slot. A request limit does not cap dollars or tokens.
 
 ```mermaid
 flowchart LR
-    accTitle: Retries consume request slots and reading evidence consumes none
-    A["Start 0/4"] --> B["Failure 1/4"]
-    B --> C["Retry succeeds 2/4"]
-    C --> D["Read evidence 2/4"]
+    accTitle: A failed request and a retry spend two slots and readback leaves three
+    A[5 left] -->|Failure| B[4 left]
+    B -->|Retry| C[3 left]
+    C -->|Read receipt| D[3 left]
 ```
 
-The diagram illustrates accounting. The offline example sends zero requests. A request cap does not bound tokens, cost or latency.
+[Open the monitor](#inspect-runs-in-the-monitor) to explore the shift. For a batch with a stop rule and a rejected correction, try the [advanced invoice investigation](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/INVOICE_AUDIT.md).
 
 ## Runtime and providers
 
@@ -301,7 +280,7 @@ The following helper defines a guarded operation. Calling it with a model-backed
 
 ```python
 def run_with_limit(wallet, actor, prompt):
-    limit = wallet.budget(name="invoice-demo-v1", limit=4)
+    limit = wallet.budget(name="morning-shift", limit=5)
     with limit:
         return actor.run(prompt)
 ```
@@ -326,13 +305,13 @@ Define these functions in a notebook with an approved storage session. They only
 ```python
 import agentic_wallet as walletkit
 
-def save_invoice(system, invoice, prefix, storage_session):
+def save_order(system, order, prefix, storage_session):
     with walletkit.capture(s3=prefix, session=storage_session) as wallet:
-        result = system.run(invoice)
+        result = system.run(order)
         assert wallet.execution(result.execution_id).evidence() == result.evidence()
         return result.execution_id
 
-def read_invoice(prefix, storage_session, execution_id):
+def read_order(prefix, storage_session, execution_id):
     reader = walletkit.open(s3=prefix, session=storage_session)
     return reader.execution(execution_id).evidence()
 ```

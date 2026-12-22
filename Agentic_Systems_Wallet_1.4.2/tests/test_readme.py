@@ -15,11 +15,10 @@ sys.addaudithook(offline)
 """
 
 
-def test_installed_readme(tmp_path):
-    source = (ROOT / "README.md").read_text(encoding="utf-8")
+def test_advanced_invoice(tmp_path):
+    source = (ROOT / "INVOICE_AUDIT.md").read_text(encoding="utf-8")
     blocks = re.findall(r"```python\n(.*?)\n```", source, re.S)
-    assert len(blocks) == 9
-    quickstart, *blocks = blocks
+    assert len(blocks) == 6
     env = {k: v for k, v in os.environ.items() if not k.startswith("AGENTIC_WALLET_")}
     env["AGENTIC_WALLET_CONFIG"] = str(tmp_path / "config.json")
     env["AWS_EC2_METADATA_DISABLED"] = "true"
@@ -31,7 +30,6 @@ assert wallet.history().total == before
 """
     output = []
     for selection in (
-        [quickstart + "\nwallet.deactivate()"],
         blocks[:3] + [check_stop],
         blocks[3:5],
         blocks[:3] + blocks[5:],
@@ -50,3 +48,41 @@ assert wallet.history().total == before
     ]
     ids = (tmp_path / "invoice-ids.txt").read_text(encoding="utf-8").splitlines()
     assert len(set(ids)) == 2
+
+
+def test_installed_readme(tmp_path):
+    from importlib.metadata import distribution
+
+    source = (ROOT / "README.md").read_text(encoding="utf-8")
+    blocks = re.findall(r"```python\n(.*?)\n```", source, re.S)
+    quick, standalone, receipt, lineage, usage, budget, runtime, storage = blocks
+    shown = re.findall(r"```text\n(.*?)\n```", source, re.S)
+    assert len(shown) == 4
+    sdk = distribution("agentic-systems").read_text("METADATA").replace("\r\n", "\n")
+    lesson = re.findall(r"```python\n(.*?)\n```", sdk, re.S)
+    assert "def save_shift()" in lesson[-1]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("AGENTIC_WALLET_")}
+    env["AWS_EC2_METADATA_DISABLED"] = "true"
+
+    def run(*parts):
+        return subprocess.run(
+            [sys.executable, "-I", "-X", "utf8", "-c", LOADER + "\n".join(parts)],
+            cwd=folder, env=env, check=True, timeout=90,
+            stdout=subprocess.PIPE, encoding="utf-8",
+        ).stdout.strip()
+
+    for label, writer in (("wallet", standalone), ("systems", "\n".join(lesson + ["save_shift()"]))):
+        folder = tmp_path / label
+        folder.mkdir()
+        env["AGENTIC_WALLET_CONFIG"] = str(folder / "config.json")
+        run(quick, "wallet.deactivate()")
+        assert run(writer).endswith("3 orders saved")
+        before = (folder / "receipt.txt").read_bytes()
+        for _ in range(2):
+            output = run(receipt, lineage, usage,
+                         "assert order.evidence() == execution.evidence()",
+                         "assert order.execution_id == receipt and reader.history().total == 3")
+            assert output == "\n".join(shown[:3])
+        assert run(budget, runtime, storage).endswith(shown[3])
+        assert run(receipt, usage) == "\n".join([shown[0], shown[2]])
+        assert before == (folder / "receipt.txt").read_bytes()

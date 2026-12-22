@@ -60,10 +60,9 @@ def check_guides():
         with zipfile.ZipFile(paired) as archive:
             info, = (p for p in archive.namelist() if p.endswith(".dist-info/METADATA"))
             sdk = message_from_bytes(archive.read(info)).get_payload(decode=True).decode()
-        for text in (r"@toolkit.tool\ndef reconcile.*?\ninvoice = [^\n]+",
-                     r"trace = round_result.lineage.*?assert amounts == \[200, 50\]"):
-            case = re.search(text, source.decode().replace("\r\n", "\n"), re.S)[0]
-            assert case in sdk.replace("\r\n", "\n")
+        standalone = re.findall(r"```python\n(.*?)\n```", source.decode().replace("\r\n", "\n"), re.S)[1]
+        for part in standalone.removesuffix("\n\nsave_shift()").split("\n\n"):
+            assert part in sdk.replace("\r\n", "\n"), part
     logo = (ROOT / "Agentic_Systems_Wallet_1.4.2/library/agentic_wallet/assets/agentic-systems-wallet.png")
     assert logo.read_bytes() == (ROOT / "skills/agentic-wallet/assets/agentic-wallet.png").read_bytes()
     repo = "https://github.com/JacoboGGLeon/agentic_wallet/"

@@ -14,7 +14,7 @@ jobs:
         with:
           repository: JacoboGGLeon/agentic_systems
           # Version-matched release source; do not resolve a moving branch.
-          ref: 58cfafc8dd4dff37bb730009ec7e5696c1323933
+          ref: 33d6b21b3e37d70386824f9197eab3f5f6a8452d
           path: sdk-input
       - uses: actions/setup-python@v5
         with:
