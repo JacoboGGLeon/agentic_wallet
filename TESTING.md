@@ -16,3 +16,11 @@ python -m pip install ./agentic_systems-2.2.0-py3-none-any.whl 'release-dist/age
 python -m playwright install chromium
 python -m pytest
 ```
+
+## Mutation testing
+
+Run `python scripts/check_mutations.py` from the checkout in a clean environment with the SDK pinned by quality, Wallet and pytest installed. Use a fresh workspace for each run. The runner refuses to replace an existing `mutation-results/` directory.
+
+The mutation-quality workflow exercises 25 targeted changes to request accounting, scope, activation, direct and nested capture, reconstruction, local storage and simulated S3. Each case edits one expression or statement in a disposable copy of Wallet. A subprocess imports that copy, checks its path and runs the named regression test. The same selectors must first pass on an unchanged copy. A survivor, stale edit, timeout, skipped test, collection error or setup failure fails the job. Reported kills apply to this catalog only. This is a focused fault-injection suite, separate from the Systems mutmut campaign.
+
+Download `wallet-mutation-results` for the commit IDs, source hashes, failures, pytest logs and JUnit XML. Keep the catalog and its tests together when changing implementation details.

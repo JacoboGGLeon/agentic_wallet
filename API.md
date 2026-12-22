@@ -4,6 +4,8 @@
 
 En la [investigación de discrepancias](INVOICE_AUDIT.md), recupera el Environment con `reader.execution(execution_id).result()`. Su método `lineage().to_dict()` permite identificar cada llamada a la Tool. La lectura funciona sin reactivar la captura ni consumir solicitudes.
 
+Con la pareja candidata actual, `precio.run(datos, context=menu)` y `await precio.arun(datos, context=menu)` aceptan `menu = toolkit.Context({"precio": 18})`. Wallet registra una sola raíz por llamada directa. La huella y las fuentes del contexto se recuperan en `execution.result().meta["context"]`. No incluyas secretos en los datos ni en las fuentes.
+
 Usa `path=` o `s3=` para elegir un destino en `configure`, `activate`, `open` y `capture`. En las operaciones con sesión, `session=` configura el acceso a S3. La inferencia se configura en el actor.
 
 `budget.protect(provider=..., endpoint=None)` añade un contexto de protección

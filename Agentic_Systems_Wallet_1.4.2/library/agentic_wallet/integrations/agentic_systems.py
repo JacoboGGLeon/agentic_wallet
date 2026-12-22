@@ -237,7 +237,12 @@ def enable(*, wallet=None, wallet_factory=None):
                             ('self', 'input') if cls is tool_type else
                             ('self', 'timeout_s') if cls in (sdk.Environment, sdk.Eval) else
                             ('self', 'input', 'timeout_s'))
-                if tuple(inspect.signature(original).parameters) != expected:
+                parameters = inspect.signature(original).parameters
+                if cls is tool_type and "context" in parameters:
+                    context = parameters["context"]
+                    if context.kind == inspect.Parameter.KEYWORD_ONLY and context.default is None:
+                        expected += ("context",)
+                if tuple(parameters) != expected:
                     raise RuntimeError(f"Unsupported SDK signature: {cls.__name__}.{method}")
                 if inspect.iscoroutinefunction(original) != (method in {"arun", "aresume"}):
                     raise RuntimeError("Unexpected SDK execution protocol.")

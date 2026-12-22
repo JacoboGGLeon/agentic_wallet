@@ -30,6 +30,12 @@ def verify(wallet, *results):
 
 
 def test_direct_and_nested_tools(tmp_path):
+    @toolkit.tool
+    def twice(value: int) -> dict:
+        """Invoke the public Tool facade inside another captured call."""
+        child = plus.run({"value": value})
+        return plus.run(child.data).data
+
     with walletkit.capture(path=str(tmp_path)) as wallet:
         direct = plus.run({"value": 1})
         failed = plus.run({"value": -1})
@@ -42,7 +48,9 @@ def test_direct_and_nested_tools(tmp_path):
             {"input": {"value": 2}, "expected": {"data": {"value": 3}}},
         )).run()
         assert agent.ok and report.ok
-        verify(wallet, direct, failed, async_result, agent, report)
+        nested = twice.run({"value": 1})
+        assert nested.ok and nested.data == {"value": 3}
+        verify(wallet, direct, failed, async_result, agent, report, nested)
 
 
 def test_global_nested_and_read_only(tmp_path):
@@ -133,3 +141,52 @@ def test_inflight_and_cancel(tmp_path):
         assert "cancelled" in {item.status for item in wallet.history()}
 
     asyncio.run(scenario())
+
+
+def test_tool_context_receipts(tmp_path):
+    @toolkit.tool
+    def quote(quantity: int, *, context: toolkit.Context) -> dict:
+        """Apply the current menu."""
+        if quantity < 0:
+            raise ValueError("invalid order")
+        return {"total": quantity * context.data["price"]}
+
+    menu = toolkit.Context({"price": 18, "memo": "private-menu-note"}, sources=("menu",))
+    with walletkit.capture(path=tmp_path) as wallet:
+        first = quote.run({"quantity": 4}, context=menu)
+        second = asyncio.run(quote.arun({"quantity": 6}, context=menu))
+        failed = asyncio.run(quote.arun({"quantity": -1}, context=menu))
+    assert first.data == {"total": 72} and second.data == {"total": 108}
+    assert not failed.ok
+    reader = walletkit.open(path=tmp_path)
+    verify(reader, first, second, failed)
+    for result in (first, second, failed):
+        restored = reader.execution(result.execution_id).result()
+        assert restored.meta["context"] == {"fingerprint": menu.fingerprint, "sources": ["menu"]}
+        assert "private-menu-note" not in str(restored.evidence())
+        assert restored.evidence() == result.evidence()
+
+
+def test_tool_signatures_reject_incompatible_context(tmp_path, monkeypatch):
+    from agentic_wallet.integrations import agentic_systems as adapter
+
+    adapter.disable()
+    cls = type(plus)
+    original = cls.run
+
+    def old(self, input=None):
+        return original(self, input)
+
+    def incompatible(self, input=None, context=None):
+        return original(self, input, context=context)
+
+    try:
+        monkeypatch.setattr(cls, "run", incompatible)
+        with pytest.raises(RuntimeError, match="Unsupported SDK signature"):
+            adapter.enable(wallet_factory=lambda: None)
+        assert not adapter.status()["enabled"]
+        monkeypatch.setattr(cls, "run", old)
+        adapter.enable(wallet_factory=lambda: None)
+        assert plus.run({"value": 2}).data == {"value": 3}
+    finally:
+        adapter.disable()
