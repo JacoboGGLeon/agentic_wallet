@@ -51,9 +51,11 @@ import agentic_wallet as walletkit
 wallet = walletkit.activate(path="./my-wallet")
 ```
 
-With a configured destination, use `walletkit.activate()` instead. Keep running your Agents, Systems, Environments and Evals as usual. Direct Tool calls are outside automatic capture in this version. Use `wallet.history().show()` to inspect records and `wallet.deactivate()` to stop admitting new runs. Existing runs keep their recorder.
+With a configured destination, use `walletkit.activate()` instead. Keep running your Agents, Systems, Environments and Evals as usual. With Systems 2.2.0, direct Tool.run and Tool.arun calls are captured too. Tools inside an Agent or Eval stay in the parent evidence. Use `wallet.history().show()` to inspect records and `wallet.deactivate()` to stop admitting new runs. Existing runs keep their recorder.
 
 One process has one global destination. For a different destination inside a block, use `with walletkit.capture(path="./research") as research:`. The previous destination resumes on exit. Use `walletkit.open(...)` to read without activating capture.
+
+To reuse destinations, construct handles without activating them. For example, `research = walletkit.Wallet(path="./research")` and `personal = walletkit.Wallet(path="./personal")` can coexist. Use `with research:` for a block or `personal.activate()` for the process. Stop any other global capture first.
 
 ## Why Agentic Wallet
 

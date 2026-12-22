@@ -32,6 +32,26 @@ budget.check_available()
 budget.status()
 ```
 
+## Captura por destino
+
+Con Systems 2.2.0 se registran también Tool.run y Tool.arun independientes. Las operaciones anidadas pertenecen a su raíz. En 2.1.10 y 2.1.11 se conserva el alcance anterior.
+
+```python
+import agentic_wallet as walletkit
+
+personal = walletkit.Wallet(path="./personal")
+research = walletkit.Wallet(path="./research")
+personal.activate()
+try:
+    with research:
+        result = system.run(inputs)
+    assert research.execution(result.execution_id).evidence() == result.evidence()
+finally:
+    personal.deactivate()
+```
+
+El ejemplo presupone un System y entradas definidos. Construir un objeto resuelve destino e identidad, sin activar captura. Usa un solo destino global. Al salir de un bloque se restaura el anterior incluso ante errores. Cada tarea hereda el contexto al crearse. En un hilo nuevo usa un bloque explícito o propaga el contexto. Una ejecución iniciada mantiene su destino hasta finalizar. Los lectores de `walletkit.open()` rechazan la activación.
+
 ## CLI
 
 [Instala la pareja compatible](README.md#installation) desde el índice, archivos locales o el repositorio.

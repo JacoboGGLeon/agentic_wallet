@@ -78,7 +78,7 @@ def _begin(owner, method, wallet):
     call_id = uuid4()
     details = getattr(owner, '_prepared', owner)
     payload = {"call_id": str(call_id), "owner_name": details.name,
-               "owner_kind": details.kind, "method": method,
+               "owner_kind": getattr(details, "kind", "tool"), "method": method,
                "sdk": "agentic-systems", "sdk_version": version("agentic-systems"), "started_at": _now()}
     try:
         wallet.record("agentic.started", payload, record_id=uuid5(call_id, "started"))
@@ -223,11 +223,18 @@ def enable(*, wallet=None, wallet_factory=None):
             raise RuntimeError("ada_wallet capture is still active. Remove its startup hook if installed and restart the kernel before activating agentic_wallet.")
         candidates = []
         from agentic_systems._grammar import _Compiled
-        for cls in (sdk.Agent, sdk.System, sdk.Environment, sdk.Eval, _Compiled):
+        tool_type = None
+        owners = (sdk.Agent, sdk.System, sdk.Environment, sdk.Eval, _Compiled)
+        if version("agentic-systems") == "2.2.0":
+            from agentic_systems._tools import _Tool
+            tool_type = _Tool
+            owners += (tool_type,)
+        for cls in owners:
             methods = ('run', 'arun', 'resume', 'aresume') if cls is _Compiled else ('run', 'arun')
             for method in methods:
                 original = getattr(cls, method)
                 expected = (('self', 'paused', 'value') if method in {'resume', 'aresume'} else
+                            ('self', 'input') if cls is tool_type else
                             ('self', 'timeout_s') if cls in (sdk.Environment, sdk.Eval) else
                             ('self', 'input', 'timeout_s'))
                 if tuple(inspect.signature(original).parameters) != expected:

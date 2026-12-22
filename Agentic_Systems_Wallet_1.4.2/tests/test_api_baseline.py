@@ -69,4 +69,9 @@ def surface():
 
 def test_wallet_141_public_contract():
     assert len(aw.__all__) == len(set(aw.__all__))
-    assert surface() == json.loads(BASELINE.read_text(encoding="utf-8"))
+    baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
+    expected = baseline["exports"]["Wallet"]
+    assert expected["signature"] == "(store, *, writable, timezone)"
+    expected["signature"] = "(store=None, *, writable=True, timezone=None, path=None, s3=None, session=None)"
+    expected["members"]["activate"] = "(self)"
+    assert surface() == baseline

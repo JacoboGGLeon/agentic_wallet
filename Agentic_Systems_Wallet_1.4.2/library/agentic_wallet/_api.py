@@ -99,15 +99,19 @@ class RecordReceipt:
 class _Lease:
     wallet: object
     active: bool = True
+    token: object = None
 
 
 class Wallet:
-    """Create through activate(), open() or capture(); scope is fixed for this handle."""
-    def __init__(self, store, *, writable, timezone):
+    """A fixed destination. Construction alone does not start capture."""
+    def __init__(self, store=None, *, writable=True, timezone=None, path=None, s3=None, session=None):
+        if store is None:
+            store, timezone = _destination(s3=s3, path=path, session=session, timezone=timezone)
+        elif any(arg is not None for arg in (path, s3, session)):
+            raise ConfigurationError("Pass a store or destination settings, never both.")
         self._store = store
         self._writable = writable
         self.timezone = timezone
-        self._lease = None
         self._budgets = {}
         self._read_lock = RLock()
         self._record_cache = {}
@@ -120,8 +124,34 @@ class Wallet:
         if (person, domain, space) != (self.identity.person, self.identity.domain, self.identity.space):
             raise ScopeChangedError("Storage identity/scope changed. Open a new wallet handle; existing activity was not moved.")
 
+    def _check_capture(self):
+        if not self._writable:
+            raise ReadOnlyError("A read-only wallet cannot capture executions.")
+        self._validate_scope()
+
+    def activate(self):
+        """Start process-wide capture. A different active handle must stop first."""
+        self._check_capture()
+        return _activate(self)
+
+    def __enter__(self):
+        self._check_capture()
+        with _LOCK:
+            _enable()
+        lease = _Lease(self)
+        lease.token = _BLOCK.set(lease)
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        lease = _BLOCK.get()
+        if lease is None or lease.wallet is not self:
+            raise CaptureError("Wallet contexts must exit in reverse order.")
+        _BLOCK.reset(lease.token)
+        lease.active = False
+
     def status(self):
-        active = (_PROCESS is self) or (self._lease is not None and self._lease.active)
+        lease = _BLOCK.get()
+        active = (_PROCESS is self) or (lease is not None and lease.wallet is self and lease.active)
         return Status({"Persona": self.identity.person, "Space": self.identity.space,
                        "Identidad": self.identity.source, "Destino S3": self.location,
                        "Modo": "lectura y escritura" if self._writable else "solo lectura",
@@ -134,8 +164,9 @@ class Wallet:
         with _LOCK:
             if _PROCESS is self:
                 _PROCESS = None
-            if self._lease is not None:
-                self._lease.active = False
+            lease = _BLOCK.get()
+            if lease is not None and lease.wallet is self:
+                lease.active = False
 
     def _event(self, uri, kind=None):
         # Records are append-only. Re-list for new records, but never download
@@ -318,7 +349,7 @@ class Wallet:
         return RecordReceipt(id=uri.rsplit("/", 1)[-1].removesuffix(".json"), uri=uri)
 
 
-def _new_wallet(*, s3=None, path=None, session=None, timezone=None, writable=False):
+def _destination(*, s3, path, session, timezone):
     location, zone = _settings(s3, timezone, path)
     if isinstance(location, Path):
         from ._local import LocalStore
@@ -327,7 +358,11 @@ def _new_wallet(*, s3=None, path=None, session=None, timezone=None, writable=Fal
         store = LocalStore(location)
     else:
         store = S3Store(location, session=session)
-    return Wallet(store, writable=writable, timezone=zone)
+    return store, zone
+
+
+def _new_wallet(*, s3=None, path=None, session=None, timezone=None, writable=False):
+    return Wallet(s3=s3, path=path, session=session, timezone=timezone, writable=writable)
 
 
 def open(*, s3=None, path=None, session=None, timezone=None):
@@ -356,11 +391,19 @@ def _enable():
 
 
 def activate(*, s3=None, path=None, session=None, timezone=None):
-    """Capture subsequent Agent/System/Environment run/arun roots in this process."""
+    """Capture supported roots in this process, including direct Tools on SDK 2.2.0."""
+    wallet = _new_wallet(s3=s3, path=path, session=session, timezone=timezone, writable=True)
+    return _activate(wallet, reuse=True, session=session)
+
+
+def _activate(wallet, *, reuse=False, session=None):
     global _PROCESS
     with _LOCK:
-        wallet = _new_wallet(s3=s3, path=path, session=session, timezone=timezone, writable=True)
+        if _PROCESS is wallet:
+            return wallet
         if _PROCESS is not None:
+            if not reuse:
+                raise ConfigurationError("Deactivate the current wallet before changing handles.")
             if _PROCESS.location != wallet.location or _PROCESS.timezone != wallet.timezone or (session is not None and session is not _PROCESS._store._session):
                 raise ConfigurationError("Another wallet is already active. Deactivate it before changing configuration.")
             return _PROCESS
@@ -374,13 +417,5 @@ def activate(*, s3=None, path=None, session=None, timezone=None):
 def capture(*, s3=None, path=None, session=None, timezone=None):
     """Capture roots started in this context; descendants retain the root's recorder."""
     wallet = _new_wallet(s3=s3, path=path, session=session, timezone=timezone, writable=True)
-    with _LOCK:
-        _enable()
-    lease = _Lease(wallet)
-    wallet._lease = lease
-    token = _BLOCK.set(lease)
-    try:
+    with wallet:
         yield wallet
-    finally:
-        lease.active = False
-        _BLOCK.reset(token)

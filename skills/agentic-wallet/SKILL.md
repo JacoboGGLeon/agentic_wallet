@@ -88,6 +88,8 @@ finally:
     wallet.deactivate()
 ```
 
+With Systems 2.2.0, direct Tool.run and Tool.arun also create roots. Nested Tools stay in the parent evidence. Use `with walletkit.Wallet(path="./research"):` for a temporary scope.
+
 `activate` enables process capture for Agent/System/Environment/Eval sync and
 async runs, compiled run/arun and compiled resume/aresume. `capture(...)` bounds capture to a context manager. `open(...)` is read-only
 and does not activate capture. Run the graph through its owning Agent, System or
