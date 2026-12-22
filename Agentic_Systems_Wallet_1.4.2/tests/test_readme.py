@@ -25,7 +25,8 @@ def test_installed_readme(tmp_path):
     env["AWS_EC2_METADATA_DISABLED"] = "true"
     check_stop = """
 before = wallet.history().total
-assert receiving.run({"pairs": 3}).ok
+assert before in (3, 6)
+assert audit.run(invoice).ok
 assert wallet.history().total == before
 """
     for selection in (
@@ -39,5 +40,5 @@ assert wallet.history().total == before
             [sys.executable, "-I", "-X", "utf8", "-c", LOADER + "\n".join(selection)],
             cwd=tmp_path, env=env, check=True, timeout=90,
         )
-    ids = (tmp_path / "delivery-ids.txt").read_text(encoding="utf-8").splitlines()
+    ids = (tmp_path / "invoice-ids.txt").read_text(encoding="utf-8").splitlines()
     assert len(set(ids)) == 2

@@ -14,7 +14,7 @@ jobs:
         with:
           repository: JacoboGGLeon/agentic_systems
           # Version-matched release source; do not resolve a moving branch.
-          ref: 227c32f2545d1e50fee18f8cd88595ecb942db0d
+          ref: 6022980265ec4e4c13a8c9e0e8288ff93ab2a1fc
           path: sdk-input
       - uses: actions/setup-python@v5
         with:
@@ -49,7 +49,7 @@ jobs:
       - run: python -m build --outdir release-dist
       - run: python -m twine check --strict release-dist/*
       - name: Verify packaged descriptions and navigation
-        run: python scripts/check_package_docs.py release-dist
+        run: python scripts/check_package_docs.py release-dist sdk-dist
       - shell: bash
         run: python -m pip install sdk-dist/*.whl release-dist/*.whl -r requirements-review.txt 'streamlit>=1.50,<2'
       - run: python -m pip check

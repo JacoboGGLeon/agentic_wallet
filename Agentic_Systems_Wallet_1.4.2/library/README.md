@@ -12,7 +12,7 @@
 
 **Keep an execution record after Python exits and put a persistent limit on model requests.** Agentic Wallet captures runs from [Agentic Systems](https://github.com/JacoboGGLeon/agentic_systems) in a local directory or Amazon S3. Look up a run by ID, inspect its nested evidence and account for retries across sessions.
 
-A receiving dock reports eight items. A second delivery fails validation, and the notebook restarts. Can you recover both records, identify what went wrong and check how many requests remain? This guide builds that workflow in Python. The first example needs neither a model nor an AWS account.
+**Would you pay this $2,500 invoice?** You ordered 100 units at $25 each. The supplier billed all 100. Your warehouse counted 92. Tomorrow, a reviewer will ask why you flagged $200. Recover the original calculation even after the notebook restarts.
 
 [Install](#installation) · [Build the example](#from-zero-to-hero) · [Storage](#two-storage-patterns) · [Tutorials](#tutorials) · [API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md) · [CLI](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md#cli)
 
@@ -61,21 +61,15 @@ To reuse destinations, construct handles without activating them. For example, `
 
 A printed answer disappears with the kernel. A saved execution lets you trace the answer back to the inputs, Tool calls, nested participants and errors. A request budget answers a separate question. How many more attempts can a worker make under the same limit?
 
-```text
-                   Agentic Systems
-                 Agent · System · Eval
-                          │
-                    capture block
-                          │
-             ┌────────────┴────────────┐
-             ▼                         ▼
-      Local directory             S3 prefix
-             │                         │
-             └────────────┬────────────┘
-                          ▼
-                 open in a new process
-                          │
-           history ──► execution ID ──► evidence
+```mermaid
+flowchart LR
+    accTitle: Wallet captures runs locally or on S3 and reopens the evidence by ID
+    R[Run] --> W[Wallet]
+    W --> L[Local]
+    W --> S[S3]
+    L --> I[Execution ID]
+    S --> I
+    I --> E[Lineage]
 ```
 
 ## Two storage patterns
@@ -101,100 +95,136 @@ Choose one of `path=` and `s3=`. A boto3 session resolves AWS credentials and re
 
 ## From zero to hero
 
-Start in an empty working directory. Save the first three Python blocks as `receive.py`. They run offline and write a small local store. Use synthetic inputs while you learn.
+Use a fresh directory and the paired wheels. Save Levels 1 through 3 as `audit.py`. This is the [Systems investigation](https://github.com/JacoboGGLeon/agentic_systems#from-zero-to-hero) with just the quantity checks. No model or cloud account is needed.
 
-### 1. Define the operation
+### Level 1 — Save the first $200 finding
 
 ```python
-from pydantic import BaseModel
 import agentic_systems as toolkit
 import agentic_wallet as walletkit
 
-class Delivery(BaseModel):
-    pairs: int
-    items: int = 0
-
 @toolkit.tool
-def receive(pairs: int) -> dict:
-    """Correct one missed pair and count the individual items."""
-    if pairs < 0:
-        raise ValueError("A pair count cannot be negative")
-    return {"items": (pairs + 1) * 2}
+def reconcile(invoiced: int, received: int, unit_usd: int) -> dict:
+    """Flag billed units missing from the delivery."""
+    if min(invoiced, received, unit_usd) < 0:
+        raise ValueError("Quantities and price must be nonnegative")
+    missing = max(invoiced - received, 0)
+    return {"missing": missing, "disputed_usd": missing * unit_usd}
+
+invoice = {"invoiced": 100, "received": 92, "unit_usd": 25}
+
+with walletkit.capture(path="./my-wallet") as wallet:
+    result = reconcile.run(invoice)
+    assert result.ok and result.data == {"missing": 8, "disputed_usd": 200}
+    assert wallet.execution(result.execution_id).evidence() == result.evidence()
 ```
 
-**User input** is three scanned pairs. The receiving rule adds one missed pair before unpacking. **Agentic Systems output** should contain eight items.
-
-### 2. Put the Tool in a System
+### Level 2 — Stop the batch at $250 in disputes
 
 ```python
-graph = toolkit.Graph(Delivery)
-graph.add_node("receive", receive)
-graph.add_edge(toolkit.START, "receive")
-graph.add_edge("receive", toolkit.END)
-receiving = toolkit.System("receiving", graph=graph)
+from pydantic import BaseModel
+
+class Invoice(BaseModel):
+    invoiced: int
+    received: int
+    unit_usd: int
+    missing: int = 0
+    disputed_usd: int = 0
+    action: str = "pending"
+
+steps = toolkit.Graph(Invoice)
+steps.add_node("compare", reconcile)
+steps.add_edge(toolkit.START, "compare")
+steps.add_edge("compare", toolkit.END)
+audit = toolkit.System("invoice_review", graph=steps)
+
+batch = toolkit.Graph(Invoice)
+batch.add_node("audit", audit)
+batch.add_edge(toolkit.START, "audit")
+batch.add_edge("audit", toolkit.END)
+
+def update(state, record, result):
+    return {"usd": state["usd"] + result.data["disputed_usd"]}
+
+def stop(state, result):
+    return state["usd"] >= 250
+
+queue = toolkit.Environment(
+    "queue", graph=batch,
+    records=(invoice, dict(invoice, received=98), dict(invoice, received=90)),
+    state={"usd": 0}, update=update, stop=stop, max_steps=3,
+)
 ```
 
-The System controls the work. A Wallet captures the execution when the application runs while capture is active.
+```mermaid
+flowchart LR
+    accTitle: Two invoices reach the review limit and leave a trace for the reviewer
+    A["Environment"] --> B["Invoice 1 · USD 200"]
+    A --> C["Invoice 2 · USD 50"]
+    B --> D["Stop at USD 250"]
+    C --> D
+    D --> E["Inspect lineage"]
+```
 
-### 3. Save both outcomes
+### Level 3 — The supplier promised replacements. Can you prove what happened?
+
+> Eight units were damaged in transit. We will ship replacements on Friday.
+
+The note promises dispatch on Friday. A reviewer still needs the original counts. Capture the batch and a separate invalid submission, then keep their IDs for the next shift.
 
 ```python
 from pathlib import Path
 
 wallet = walletkit.activate(path="./my-wallet")
 try:
-    accepted = receiving.run({"pairs": 3})
-    rejected = receiving.run({"pairs": -1})
-    assert accepted.ok and accepted.data["items"] == 8
+    batch_result = queue.run()
+    rejected = audit.run(dict(invoice, received=-1))
+    assert batch_result.ok and batch_result.data["summary"]["state"]["usd"] == 250
     assert not rejected.ok
     assert wallet.execution(rejected.execution_id).evidence() == rejected.evidence()
 finally:
     wallet.deactivate()
 
-Path("delivery-ids.txt").write_text(
-    accepted.execution_id + "\n" + rejected.execution_id, encoding="utf-8"
+Path("invoice-ids.txt").write_text(
+    batch_result.execution_id + "\n" + rejected.execution_id, encoding="utf-8"
 )
-print(accepted.data["items"], rejected.ok)
 ```
 
-Run `python receive.py`. The output is `8 False`. The two IDs identify separate executions. The small text file only holds those IDs. Wallet stores the evidence.
+Run `python audit.py`. The standalone Tool, the Environment and the rejected System create three root records. The two checks inside the batch stay in its evidence.
 
-```text
-Scanned pairs       Rule             Outcome          Stored
-      3          (3 + 1) × 2        8 items          success ID
-     -1          invalid input      rejected         failure ID
-```
+### Level 4 — Reconstruct the dispute after a restart
 
-### 4. Recover the records after a restart
-
-Save this block as `inspect_delivery.py`. Run `python inspect_delivery.py` in a fresh process from the same directory. You can also run it from a new notebook kernel under the same identity.
+Run `python review.py` in the same directory under the same identity with the following code. The reader needs only Wallet, the paired SDK and the saved records. No business functions run again.
 
 ```python
 from pathlib import Path
 import agentic_wallet as walletkit
 
-ids = Path("delivery-ids.txt").read_text(encoding="utf-8").splitlines()
-reader = walletkit.open(path=str(Path("my-wallet").resolve()))
+ids = Path("invoice-ids.txt").read_text(encoding="utf-8").splitlines()
+reader = walletkit.open(path="./my-wallet")
 execution = reader.execution(ids[0])
-saved = execution.evidence()
-assert execution.result().evidence() == saved
-failed = reader.execution(ids[1]).evidence()
-assert saved["data"]["items"] == 8
-assert failed["errors"]
-print(saved["data"]["items"], len(failed["errors"]))
+round_result = execution.result()
+assert round_result.evidence() == execution.evidence()
+assert reader.execution(ids[1]).evidence()["errors"]
+
+trace = round_result.lineage(question="Why did the queue stop?").to_dict()
+assert trace["execution_id"] == round_result.execution_id
+checks = [step for step in trace["steps"]
+          if step["kind"] == "tool" and step["title"] == "reconcile"]
+amounts = [step["evidence"]["output"]["data"]["disputed_usd"] for step in checks]
+assert amounts == [200, 50]
+print(amounts)
 ```
 
-Reading evidence leaves the application idle. Recovery gives you the recorded values and failures. Resuming a running graph after a restart is a separate operation.
+### Level 5 — Inspect history and usage
 
-### 5. Inspect history and usage
-
-Append this block to `inspect_delivery.py`.
+Append this block to `review.py`.
 
 ```python
 latest = reader.latest()
 assert latest is not None
 history = reader.history()
-assert history.total >= 2
+assert history.total >= 3
 history.show()
 reader.usage().show()
 ```
@@ -203,13 +233,13 @@ Use `reader.latest(name=..., status=...)` for the newest matching root by start 
 
 History counts unique root executions. Select an execution to inspect nested participants without counting their usage a second time. Capture supports Agent, System, Environment and Eval runs, including compiled executions.
 
-### 6. Check a persistent request budget
+### Level 6 — Check a persistent request budget
 
-Append this block to `receive.py` and run the file again. The two local executions add two more records. Checking capacity consumes no requests.
+Append this block to `audit.py` and run the file again. The three local executions add three more records. Checking capacity consumes no requests.
 
 ```python
 with walletkit.capture(path="./my-wallet") as wallet:
-    budget = wallet.budget(name="receiving-demo-v1", limit=4)
+    budget = wallet.budget(name="invoice-demo-v1", limit=4)
     before = budget.used()
     budget.check_available()
     assert budget.remaining() == 4 - before
@@ -219,11 +249,12 @@ with walletkit.capture(path="./my-wallet") as wallet:
 
 A budget name identifies a persistent counter in its scope. Reopening that budget preserves previous usage. A check only observes capacity. Each matching request under protection reserves a slot before sending, including attempts that fail or retry.
 
-```text
-Example with a limit of four attempts
-
-Start          retryable failure     successful retry     read evidence
-0 / 4    ──►         1 / 4       ──►       2 / 4      ──►     2 / 4
+```mermaid
+flowchart LR
+    accTitle: Retries consume request slots and reading evidence consumes none
+    A["Start 0/4"] --> B["Failure 1/4"]
+    B --> C["Retry succeeds 2/4"]
+    C --> D["Read evidence 2/4"]
 ```
 
 The diagram illustrates accounting. The offline example sends zero requests. A request cap does not bound tokens, cost or latency.
@@ -234,7 +265,7 @@ The following helper defines a guarded operation. Calling it with a model-backed
 
 ```python
 def run_with_limit(wallet, actor, prompt):
-    limit = wallet.budget(name="receiving-demo-v1", limit=4)
+    limit = wallet.budget(name="invoice-demo-v1", limit=4)
     with limit:
         return actor.run(prompt)
 ```
@@ -259,13 +290,13 @@ Define these functions in a notebook with an approved storage session. They only
 ```python
 import agentic_wallet as walletkit
 
-def save_delivery(system, prefix, storage_session):
+def save_invoice(system, invoice, prefix, storage_session):
     with walletkit.capture(s3=prefix, session=storage_session) as wallet:
-        result = system.run({"pairs": 3})
+        result = system.run(invoice)
         assert wallet.execution(result.execution_id).evidence() == result.evidence()
         return result.execution_id
 
-def read_delivery(prefix, storage_session, execution_id):
+def read_invoice(prefix, storage_session, execution_id):
     reader = walletkit.open(s3=prefix, session=storage_session)
     return reader.execution(execution_id).evidence()
 ```

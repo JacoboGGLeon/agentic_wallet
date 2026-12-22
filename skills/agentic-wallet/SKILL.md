@@ -122,6 +122,13 @@ environment, then stop test monitors. Simulated proxy tests do not certify live
 Studio browser access. Consult [API notes](references/api-notes.md) for budgets
 and error boundaries.
 
+## Recover lineage
+
+Use `reader = walletkit.open(path="./my-wallet")` for an existing local
+destination. Inspect `reader.execution(execution_id).result().lineage().to_dict()`
+to follow Tool calls across Environment steps. For incomplete or incompatible
+results, inspect the saved evidence directly. Never rerun a model for readback.
+
 ## Validate and deliver
 
 Start with deterministic Agent/System/Environment graphs, sync/async capture,

@@ -8,7 +8,7 @@ version = "1.5.0"
 description = "Portable Agentic Systems execution capture and request budgets for S3 or local files"
 license = "MIT"
 license-files = ["LICENSE"]
-readme = "README.md"
+readme = {file = "README.pypi.txt", content-type = "text/markdown"}
 requires-python = ">=3.11"
 dependencies = ["agentic-systems>=2.1.10,<=2.2.0", "boto3>=1.36,<2", "pydantic>=2,<3", "rich>=15,<16", "httpx>=0.27,<1", "portalocker>=3,<5"]
 
