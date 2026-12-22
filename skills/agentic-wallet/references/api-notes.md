@@ -5,7 +5,9 @@ Their session= argument is the storage session. Inference uses separate runtime
 credentials. Local capture and budgets work without AWS access.
 
 ```python
-wallet = agentic_wallet.activate(path="./wallet")
+import agentic_wallet as walletkit
+
+wallet = walletkit.activate(path="./wallet")
 budget = wallet.budget(name="experiment-v1", limit=10)
 with budget.protect(provider="ollama-runtime", endpoint=OLLAMA_ENDPOINT):
     result = actor.run(input_data)
@@ -35,10 +37,10 @@ The normal entry point is a Wallet object; no submodule imports are needed.
 
 ```python
 import boto3
-import agentic_wallet
+import agentic_wallet as walletkit
 
 session = boto3.Session(region_name=REGION)
-wallet = agentic_wallet.activate(s3=S3_URI, session=session)
+wallet = walletkit.activate(s3=S3_URI, session=session)
 budget = wallet.budget(
     name=BUDGET_NAME, limit=MAX_REQUESTS, session=session,
     spec={"model": MODEL_ID, "region": REGION, "max_tokens": MAX_TOKENS},

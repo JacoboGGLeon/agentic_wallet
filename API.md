@@ -20,9 +20,9 @@ configuración son keyword-only. No se requieren imports de submódulos.
 
 ```python
 import boto3
-import agentic_wallet
+import agentic_wallet as walletkit
 
-wallet = agentic_wallet.activate()  # destino S3 ya configurado en ADA
+wallet = walletkit.activate()  # destino S3 ya configurado en ADA
 session = boto3.Session(region_name="us-east-1")
 budget = wallet.budget(
     name="recepciones-cuatro-soluciones-v1", limit=30, session=session,
@@ -55,10 +55,10 @@ las rutas y la identidad. Ningún comando realiza inferencia.
 
 | Operación | Devuelve | Efecto |
 |---|---|---|
-| `agentic_wallet.configure(path=..., timezone=...)` o `configure(s3=..., timezone=...)` | `Path` | Guarda solo destino y zona |
-| `agentic_wallet.activate(...)` | `Wallet` | Habilita captura en el proceso |
-| `agentic_wallet.open(...)` | `Wallet` | Solo lectura; no activa captura |
-| `agentic_wallet.capture(...)` | contexto de `Wallet` | Captura dentro del bloque |
+| `walletkit.configure(path=..., timezone=...)` o `configure(s3=..., timezone=...)` | `Path` | Guarda solo destino y zona |
+| `walletkit.activate(...)` | `Wallet` | Habilita captura en el proceso |
+| `walletkit.open(...)` | `Wallet` | Solo lectura; no activa captura |
+| `walletkit.capture(...)` | contexto de `Wallet` | Captura dentro del bloque |
 | `wallet.history(...)` | `History` | Consulta raíces únicas |
 | `wallet.execution(execution_id)` | `Execution` | Consulta raíz o participante |
 | `wallet.record(kind=..., payload=..., source_ref=None)` | `RecordReceipt` | Guarda un registro explícito en la wallet de escritura |

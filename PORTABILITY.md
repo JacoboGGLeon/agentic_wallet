@@ -22,13 +22,13 @@ no se usa un fallback silencioso a otro ámbito.
 ## Almacenamiento
 
 ```python
-import agentic_wallet
+import agentic_wallet as walletkit
 
 # Local: no requiere STS, IAM ni SageMaker.
-wallet = agentic_wallet.activate(path="./mi-wallet")
+wallet = walletkit.activate(path="./mi-wallet")
 
 # O S3 desde Studio, ADA o un equipo con acceso AWS configurado:
-# wallet = agentic_wallet.activate(s3="s3://mi-bucket/prefijo/", session=sesion_s3)
+# wallet = walletkit.activate(s3="s3://mi-bucket/prefijo/", session=sesion_s3)
 ```
 
 `s3=` y `path=` son excluyentes. `session=` en activate/open/capture configura

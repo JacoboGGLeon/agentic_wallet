@@ -41,6 +41,20 @@ agentic-systems version
 agentic-systems doctor --text
 ```
 
+## Activate once
+
+For an existing Systems application, start capture before the first run.
+
+```python
+import agentic_wallet as walletkit
+
+wallet = walletkit.activate(path="./my-wallet")
+```
+
+With a configured destination, use `walletkit.activate()` instead. Keep running your Agents, Systems, Environments and Evals as usual. Direct Tool calls are outside automatic capture in this version. Use `wallet.history().show()` to inspect records and `wallet.deactivate()` to stop admitting new runs. Existing runs keep their recorder.
+
+One process has one global destination. For a different destination inside a block, use `with walletkit.capture(path="./research") as research:`. The previous destination resumes on exit. Use `walletkit.open(...)` to read without activating capture.
+
 ## Why Agentic Wallet
 
 A printed answer disappears with the kernel. A saved execution lets you trace the answer back to the inputs, Tool calls, nested participants and errors. A request budget answers a separate question. How many more attempts can a worker make under the same limit?
@@ -71,7 +85,7 @@ A printed answer disappears with the kernel. A saved execution lets you trace th
 | How do I read them again? | Open the same absolute path under the same identity. | Reconnect to the same scope with a valid session. |
 | Where should I start? | Offline development and tests. | Authorized AWS workloads and cross-kernel inspection. |
 
-Choose one of `path=` and `s3=`. The storage session belongs to the S3 backend. A provider API key does not grant access to the bucket. Different principals can see different histories under one prefix.
+Choose one of `path=` and `s3=`. A boto3 session resolves AWS credentials and region. Wallet uses `session=` for S3 storage. Systems uses a Bedrock runtime session for inference with IAM. Passing a session to `wallet.budget(...)` attaches protection to Bedrock clients created afterwards with that session. These roles can use separate credentials. Deactivating capture leaves the budget binding intact. A provider API key does not grant access to the bucket. Different principals can see different histories under one prefix.
 
 ## What you can build
 
@@ -90,12 +104,9 @@ Start in an empty working directory. Save the first three Python blocks as `rece
 ### 1. Define the operation
 
 ```python
-from pathlib import Path
 from pydantic import BaseModel
 import agentic_systems as toolkit
-import agentic_wallet as aw
-
-store = str(Path("my-wallet").resolve())
+import agentic_wallet as walletkit
 
 class Delivery(BaseModel):
     pairs: int
@@ -121,17 +132,22 @@ graph.add_edge("receive", toolkit.END)
 receiving = toolkit.System("receiving", graph=graph)
 ```
 
-The System controls the work. A Wallet captures the execution when the application runs inside the block.
+The System controls the work. A Wallet captures the execution when the application runs while capture is active.
 
 ### 3. Save both outcomes
 
 ```python
-with aw.capture(path=store) as wallet:
+from pathlib import Path
+
+wallet = walletkit.activate(path="./my-wallet")
+try:
     accepted = receiving.run({"pairs": 3})
     rejected = receiving.run({"pairs": -1})
     assert accepted.ok and accepted.data["items"] == 8
     assert not rejected.ok
     assert wallet.execution(rejected.execution_id).evidence() == rejected.evidence()
+finally:
+    wallet.deactivate()
 
 Path("delivery-ids.txt").write_text(
     accepted.execution_id + "\n" + rejected.execution_id, encoding="utf-8"
@@ -153,10 +169,10 @@ Save this block as `inspect_delivery.py`. Run `python inspect_delivery.py` in a 
 
 ```python
 from pathlib import Path
-import agentic_wallet as aw
+import agentic_wallet as walletkit
 
 ids = Path("delivery-ids.txt").read_text(encoding="utf-8").splitlines()
-reader = aw.open(path=str(Path("my-wallet").resolve()))
+reader = walletkit.open(path=str(Path("my-wallet").resolve()))
 saved = reader.execution(ids[0]).evidence()
 failed = reader.execution(ids[1]).evidence()
 assert saved["data"]["items"] == 8
@@ -184,7 +200,7 @@ History counts unique root executions. Select an execution to inspect nested par
 Append this block to `receive.py` and run the file again. The two local executions add two more records. Checking capacity consumes no requests.
 
 ```python
-with aw.capture(path=store) as wallet:
+with walletkit.capture(path="./my-wallet") as wallet:
     budget = wallet.budget(name="receiving-demo-v1", limit=4)
     before = budget.used()
     budget.check_available()
@@ -231,16 +247,16 @@ A caller timeout can leave a worker running. Keep its protection in place. Revie
 Define these functions in a notebook with an approved storage session. They only contact AWS when called. Supply a dedicated prefix and a deterministic System. Use the same storage scope for reading in a second kernel.
 
 ```python
-import agentic_wallet as aw
+import agentic_wallet as walletkit
 
 def save_delivery(system, prefix, storage_session):
-    with aw.capture(s3=prefix, session=storage_session) as wallet:
+    with walletkit.capture(s3=prefix, session=storage_session) as wallet:
         result = system.run({"pairs": 3})
         assert wallet.execution(result.execution_id).evidence() == result.evidence()
         return result.execution_id
 
 def read_delivery(prefix, storage_session, execution_id):
-    reader = aw.open(s3=prefix, session=storage_session)
+    reader = walletkit.open(s3=prefix, session=storage_session)
     return reader.execution(execution_id).evidence()
 ```
 

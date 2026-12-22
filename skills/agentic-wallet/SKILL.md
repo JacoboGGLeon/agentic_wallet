@@ -36,7 +36,7 @@ Run the following Python blocks in separate processes from the same directory.
 
 ```python
 import agentic_systems as toolkit
-import agentic_wallet as aw
+import agentic_wallet as walletkit
 
 @toolkit.tool
 def double(value: int) -> dict:
@@ -45,16 +45,16 @@ def double(value: int) -> dict:
 
 actor = toolkit.Agent("counter", runtime=toolkit.runtime(provider="python-runtime"),
                       skills=(toolkit.skill(name="math", tools=(double,)),))
-with aw.capture(path="./skill-check") as wallet:
+with walletkit.capture(path="./skill-check") as wallet:
     result = actor.run({"value": 3})
     assert result.ok and result.data["value"] == 6
     assert wallet.execution(result.execution_id).evidence() == result.evidence()
 ```
 
 ```python
-import agentic_wallet as aw
+import agentic_wallet as walletkit
 
-reader = aw.open(path="./skill-check")
+reader = walletkit.open(path="./skill-check")
 history = reader.history()
 assert history.total == 1
 assert reader.execution(history[0].id).evidence()["data"]["value"] == 6
@@ -76,9 +76,9 @@ For local files without AWS, use path= instead of s3=. These are mutually
 exclusive. session= on activate/open/capture configures S3, not inference.
 
 ```python
-import agentic_wallet
+import agentic_wallet as walletkit
 
-wallet = agentic_wallet.activate(s3=S3_URI)
+wallet = walletkit.activate(s3=S3_URI)
 try:
     result = system.run(input_data)
     assert result.ok
