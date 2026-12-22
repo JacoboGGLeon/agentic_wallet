@@ -1,8 +1,8 @@
 # API pública — agentic-wallet 1.5.0
 
-La API de 1.3.0 se conserva. Las entradas `configure`, `activate`, `open` y
-`capture` aceptan ahora `path=` como alternativa excluyente a `s3=`. `session=`
-configura solo el acceso S3; no es la sesión del proveedor de inferencia.
+[Inicio](README.md) · [Identidad y almacenamiento](PORTABILITY.md) · [Pruebas](TESTING.md)
+
+Usa `path=` o `s3=` para elegir un destino en `configure`, `activate`, `open` y `capture`. En las operaciones con sesión, `session=` configura el acceso a S3. La inferencia se configura en el actor.
 
 `budget.protect(provider=..., endpoint=None)` añade un contexto de protección
 de solicitudes para `openai-runtime`, `ollama-runtime`, `vllm-runtime` y `bedrock-runtime`
@@ -34,7 +34,7 @@ budget.status()
 
 ## CLI
 
-Instala los dos wheels [según la guía](README.md#install-the-candidate).
+[Instala la pareja compatible](README.md#installation) desde el índice, archivos locales o el repositorio.
 Puedes sustituir `agentic-wallet` por `python -m agentic_wallet.cli`.
 
 | Comando | Comportamiento |

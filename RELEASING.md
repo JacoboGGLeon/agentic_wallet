@@ -1,5 +1,7 @@
 # Preparing Wallet 1.5.0
 
+[Product guide](README.md) · [Package and notebook tests](TESTING.md) · [Changes](CHANGELOG.md)
+
 Wallet 1.5.0 targets Agentic Systems 2.2.0 and retains support for 2.1.10 and 2.1.11.
 Record the publication identity in the versioned release manifest and CI evidence.
 Publish Agentic Systems first, using its reviewed exact-main-commit quality,

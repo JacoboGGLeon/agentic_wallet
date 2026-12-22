@@ -14,7 +14,7 @@ jobs:
         with:
           repository: JacoboGGLeon/agentic_systems
           # Version-matched release source; do not resolve a moving branch.
-          ref: 0d1b3cc6d6330b5e3f5d4602e449a6f986f20918
+          ref: 78acca3e06310d53d3e1dba48b39354d7550f4aa
           path: sdk-input
       - uses: actions/setup-python@v5
         with:
@@ -45,9 +45,11 @@ jobs:
         with:
           name: paired-sdk-candidate
           path: sdk-dist
-      - run: python -m pip install build twine
+      - run: python -m pip install build twine 'readme-renderer[md]' 'markdown-it-py[linkify]'
       - run: python -m build --outdir release-dist
-      - run: python -m twine check release-dist/*
+      - run: python -m twine check --strict release-dist/*
+      - name: Verify packaged descriptions and navigation
+        run: python scripts/check_package_docs.py release-dist
       - shell: bash
         run: python -m pip install sdk-dist/*.whl release-dist/*.whl -r requirements-review.txt 'streamlit>=1.50,<2'
       - run: python -m pip check

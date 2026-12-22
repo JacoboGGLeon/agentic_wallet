@@ -24,7 +24,7 @@ This is a Codex/ChatGPT instruction skill, separate from a runtime
 
 ## Pair with the Systems skill
 
-Use a clean project and the two candidate wheels. Install the Systems authoring
+Use a clean project and the two matching wheels. Install the Systems authoring
 skill with `agentic-systems skill install` and extract this skill alongside it
 under `.agents/skills/agentic-wallet`. Avoid overwriting an existing directory.
 Check the environment with `agentic-systems doctor`. Use `agentic-wallet doctor`

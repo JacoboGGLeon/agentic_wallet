@@ -1,5 +1,7 @@
 # Wallet portable 1.5.0
 
+[Primer ejemplo](README.md#from-zero-to-hero) · [API y CLI](API.md) · [Pruebas](TESTING.md)
+
 La autenticación del proveedor de inferencia, la identidad de almacenamiento y
 la ubicación del histórico son decisiones independientes. Este candidato no
 modifica permisos IAM ni configura modelos o credenciales por el usuario.
@@ -146,7 +148,7 @@ Activar Wallet y ejecutar Agent/System/Environment conserva captura, lineage,
 consultas y uso con cualquiera de esos proveedores. La API key del modelo no
 concede acceso a S3. Para Bedrock IAM se pasa la sesión de inferencia al runtime;
 para API key se configura el runtime/entorno con esa key. Para OpenAI/Ollama se
-configuran sus endpoints y keys habituales. Nada de ello se guarda en Wallet.
+configuran sus endpoints y claves habituales. No incluyas claves en entradas, errores ni metadatos. Revisa los registros antes de compartirlos.
 
 Comprobar `result.ok`, los errores y la evidencia persistida. Una respuesta
 textual puede acompañar `result.data={}`: extraer y validar el ToolEnvelope

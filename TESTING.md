@@ -1,4 +1,8 @@
-# Testing the candidate
+# Testing Agentic Wallet 1.5.0
+
+[Installation](README.md#installation) · [API](API.md) · [Release procedure](RELEASING.md)
+
+The root README supplies the package description. Keep the library copy identical. CI compares both, checks wheel and sdist metadata and runs the offline example in separate processes.
 
 Build/install the wheel, then run pytest. The test extra includes TLS fixtures.
 CI covers Linux/Windows with Python 3.11, 3.12, 3.13, 3.14, plus notebook/dashboard/browser

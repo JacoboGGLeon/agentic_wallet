@@ -1,6 +1,8 @@
 # Cambios
 
-## 1.5.0 (en preparación)
+## 1.5.0
+
+- [Recorrido reproducible](README.md#from-zero-to-hero) de captura local, recuperación desde otro proceso y consulta del presupuesto.
 
 - Compatibilidad con Systems 2.2.0, 2.1.11 y 2.1.10.
 - Presupuestos persistentes para vllm-runtime sobre HTTPX en almacenamiento local y S3.
