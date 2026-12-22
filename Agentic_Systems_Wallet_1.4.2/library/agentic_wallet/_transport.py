@@ -9,6 +9,7 @@ from .errors import ConfigurationError
 
 _LOCK = RLock()
 _GUARDS = []
+_STRICT = []
 _INSTALLED = False
 _PROVIDERS = {'openai-runtime', 'ollama-runtime', 'bedrock-runtime', 'vllm-runtime'}
 
@@ -52,9 +53,33 @@ def _matches(provider, route, method, url):
     return path.endswith(('/chat/completions', '/api/chat', '/api/generate', '/api/embed', '/api/embeddings', '/embeddings'))
 
 
-def _reserve(request):
+def _enter_budget(budget):
+    budget._validate_scope()
+    _install()
+    with _LOCK:
+        if any(other is not budget for other in _STRICT) or any(g[0] is not budget for g in _GUARDS):
+            raise ConfigurationError("Another process-wide budget is active.")
+        _STRICT.append(budget)
+
+
+def _exit_budget(budget):
+    with _LOCK:
+        if not _STRICT or _STRICT[-1] is not budget:
+            raise ConfigurationError("No matching budget context.")
+        _STRICT.pop()
+
+
+def _reserve(request, *, boto=False):
     with _LOCK:
         guards = [entry for entry in _GUARDS if _matches(entry[1], entry[2], request.method, request.url)]
+        if _STRICT and str(request.method).upper() == "POST":
+            parsed = urlsplit(str(request.url))
+            # Botocore also carries Wallet storage and AWS identity requests.
+            if not boto or parsed.path.startswith("/model/") or (parsed.hostname or "").startswith("bedrock-runtime"):
+                if any(_matches(p, _route(p, None), request.method, request.url) for p in _PROVIDERS):
+                    guards.append((_STRICT[-1], None, None))
+                if not guards:
+                    raise ConfigurationError("Uncovered POST. Declare the inference route with budget.protect().")
     # Nested guards of the same budget reserve once, not once per nesting level.
     budgets = {id(entry[0]): entry[0] for entry in guards}
     if len(budgets) > 1:
@@ -114,7 +139,7 @@ def _install():
 
         @wraps(original_boto)
         def bsend(client, request, *args, **kwargs):
-            _reserve(request)
+            _reserve(request, boto=True)
             return original_boto(client, request, *args, **kwargs)
 
         httpx.Client.send = send
@@ -136,6 +161,8 @@ def protect(budget, *, provider, endpoint=None):
     _install()
     entry = [budget, provider, route]
     with _LOCK:
+        if _STRICT and _STRICT[-1] is not budget:
+            raise ConfigurationError("Another process-wide budget is active.")
         for previous in _GUARDS:
             if previous[1:] == entry[1:] and previous[0] is not budget:
                 raise ConfigurationError('This inference route already has a different active budget.')

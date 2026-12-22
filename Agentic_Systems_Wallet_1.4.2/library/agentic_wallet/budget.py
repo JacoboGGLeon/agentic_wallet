@@ -84,6 +84,16 @@ class Budget:
         return BudgetStatus(id=str(self.budget_id), name=self.name,
                             limit=self.limit, used=self.used())
 
+    def __enter__(self):
+        """Guard default inference routes across this process until context exit."""
+        from ._transport import _enter_budget
+        _enter_budget(self)
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        from ._transport import _exit_budget
+        _exit_budget(self)
+
     def protect(self, *, provider: str, endpoint: str | None = None):
         """Guard inference attempts for this route across SDK worker threads.
 

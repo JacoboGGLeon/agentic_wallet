@@ -24,6 +24,20 @@ def _config_path():
     return Path(os.environ.get("AGENTIC_WALLET_CONFIG", Path.home() / ".config/agentic_wallet/config.json"))
 
 
+def _local_path(path):
+    if not isinstance(path, (str, os.PathLike)) or not str(path).strip() or "://" in str(path):
+        raise ConfigurationError("Use a nonempty local path. For S3 use s3=.")
+    return Path(path).expanduser().resolve()
+
+
+def _s3_destination(uri):
+    from ._storage import _s3_location
+    if not isinstance(uri, str) or not uri.strip():
+        raise ConfigurationError("An S3 destination must be a nonempty bucket URI.")
+    _s3_location(uri)
+    return uri
+
+
 def _settings(s3=None, timezone=None, path=None):
     if s3 is not None and path is not None:
         raise ConfigurationError("Use s3= or path=, not both.")
@@ -36,19 +50,26 @@ def _settings(s3=None, timezone=None, path=None):
             raise ConfigurationError(f"Cannot read wallet configuration: {config_path}") from error
     if not isinstance(config, dict):
         raise ConfigurationError("Wallet configuration must be an object")
-    location = (s3 or (Path(path).expanduser().resolve() if path is not None else None)
-                or os.environ.get("AGENTIC_WALLET_S3") or config.get("s3"))
-    if location is None:
-        local = os.environ.get("AGENTIC_WALLET_PATH") or config.get("path")
-        location = Path(local).expanduser().resolve() if local else None
+    if path is not None:
+        location = _local_path(path)
+    elif s3 is not None:
+        location = _s3_destination(s3)
+    elif "AGENTIC_WALLET_S3" in os.environ or "s3" in config:
+        location = _s3_destination(os.environ.get("AGENTIC_WALLET_S3", config.get("s3")))
+    elif "AGENTIC_WALLET_PATH" in os.environ or "path" in config:
+        location = _local_path(os.environ.get("AGENTIC_WALLET_PATH", config.get("path")))
+    else:
+        location = None
     if not location:
         # Read the recognized old prefix without rewriting data or importing the old library.
         legacy = Path(sysconfig.get_path("purelib")) / "ada_wallet_startup.json"
         if legacy.exists():
             try:
-                location = json.loads(legacy.read_text()).get("base_uri")
-            except (OSError, ValueError):
-                pass
+                old = json.loads(legacy.read_text(encoding="utf-8"))
+                if isinstance(old, dict) and old.get("base_uri"):
+                    location = _s3_destination(old["base_uri"])
+            except (OSError, ValueError) as error:
+                raise ConfigurationError("Invalid legacy storage configuration.") from error
     if not location:
         raise ConfigurationError("Storage is not configured. Pass s3='s3://bucket/prefix/' or path='/local/wallet', or use configure().")
     zone = timezone or config.get("timezone", "America/Mexico_City")
@@ -61,14 +82,12 @@ def _settings(s3=None, timezone=None, path=None):
 
 def configure(*, s3=None, path=None, timezone="America/Mexico_City"):
     """Persist destination/timezone only; never persist credentials or a person's ID."""
-    from ._storage import _s3_location
     if (s3 is None) == (path is None):
         raise ConfigurationError("Configure exactly one of s3= or path=.")
     if s3 is not None:
-        _s3_location(s3)
-        destination = {"s3": s3}
+        destination = {"s3": _s3_destination(s3)}
     else:
-        destination = {"path": str(Path(path).expanduser().resolve())}
+        destination = {"path": str(_local_path(path))}
     ZoneInfo(timezone)
     path = _config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -253,6 +272,14 @@ class Wallet:
             raise ValueError("limit must be a positive integer")
         return History([item for item,_ in self._selected(name=name, status=status, since=since, until=until)],
                        timezone=self.timezone, limit=limit)
+
+    def latest(self, *, name=None, status=None):
+        """Return the newest matching root by start time, including failures."""
+        selected = self._selected(name=name, status=status)
+        if not selected:
+            return None
+        summary, event = selected[0]
+        return Execution(summary, event["payload"])
 
     def execution(self, execution_id):
         self._validate_scope()

@@ -1,5 +1,9 @@
 # Wallet 1.5.0 portable API notes
 
+Use `wallet.latest()` to select the most recent root, handling an empty result. Use `execution.result()` for a compatible snapshot or inspect the original evidence. Never rerun work to repair an incomplete record.
+
+Use `with budget:` only when process-wide protection is appropriate. Unmatched HTTPX POSTs and unknown Bedrock model routes are rejected. For custom routes add the matching `budget.protect(...)` inside the block. Keep workers inside its lifetime. Other transports and processes require their own controls.
+
 Use activate/open/capture with s3= for AWS storage or path= for local files.
 Their session= argument is the storage session. Inference uses separate runtime
 credentials. Local capture and budgets work without AWS access.

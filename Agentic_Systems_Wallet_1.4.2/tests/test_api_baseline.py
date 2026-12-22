@@ -74,4 +74,6 @@ def test_wallet_141_public_contract():
     assert expected["signature"] == "(store, *, writable, timezone)"
     expected["signature"] = "(store=None, *, writable=True, timezone=None, path=None, s3=None, session=None)"
     expected["members"]["activate"] = "(self)"
+    expected["members"]["latest"] = "(self, *, name=None, status=None)"
+    baseline["exports"]["Execution"]["members"]["result"] = "(self)"
     assert surface() == baseline

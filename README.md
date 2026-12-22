@@ -51,7 +51,7 @@ import agentic_wallet as walletkit
 wallet = walletkit.activate(path="./my-wallet")
 ```
 
-With a configured destination, use `walletkit.activate()` instead. Keep running your Agents, Systems, Environments and Evals as usual. With Systems 2.2.0, direct Tool.run and Tool.arun calls are captured too. Tools inside an Agent or Eval stay in the parent evidence. Use `wallet.history().show()` to inspect records and `wallet.deactivate()` to stop admitting new runs. Existing runs keep their recorder.
+With a configured destination, use `walletkit.activate()` instead. An explicit path or S3 URI takes priority. Otherwise Wallet checks S3 (environment then configuration), then local storage in the same order, then the legacy S3 setting. A missing destination or an invalid selected destination stops activation. Keep running your Agents, Systems, Environments and Evals as usual. With Systems 2.2.0, direct Tool.run and Tool.arun calls are captured too. Tools inside an Agent or Eval stay in the parent evidence. Use `wallet.history().show()` to inspect records and `wallet.deactivate()` to stop admitting new runs. Existing runs keep their recorder.
 
 One process has one global destination. For a different destination inside a block, use `with walletkit.capture(path="./research") as research:`. The previous destination resumes on exit. Use `walletkit.open(...)` to read without activating capture.
 
@@ -175,7 +175,9 @@ import agentic_wallet as walletkit
 
 ids = Path("delivery-ids.txt").read_text(encoding="utf-8").splitlines()
 reader = walletkit.open(path=str(Path("my-wallet").resolve()))
-saved = reader.execution(ids[0]).evidence()
+execution = reader.execution(ids[0])
+saved = execution.evidence()
+assert execution.result().evidence() == saved
 failed = reader.execution(ids[1]).evidence()
 assert saved["data"]["items"] == 8
 assert failed["errors"]
@@ -189,11 +191,15 @@ Reading evidence leaves the application idle. Recovery gives you the recorded va
 Append this block to `inspect_delivery.py`.
 
 ```python
+latest = reader.latest()
+assert latest is not None
 history = reader.history()
 assert history.total >= 2
 history.show()
 reader.usage().show()
 ```
+
+Use `reader.latest(name=..., status=...)` for the newest matching root by start time. Empty queries return `None`. An execution can be incomplete. If its evidence cannot round-trip through the installed SDK, `execution.result()` raises `walletkit.CaptureError`. Inspect `execution.evidence()` for the saved snapshot.
 
 History counts unique root executions. Select an execution to inspect nested participants without counting their usage a second time. Capture supports Agent, System, Environment and Eval runs, including compiled executions.
 
@@ -227,18 +233,20 @@ The diagram illustrates accounting. The offline example sends zero requests. A r
 The following helper defines a guarded operation. Calling it with a model-backed actor can spend real requests. Configure the actor separately, agree on the budget first and keep protection active until the workers finish.
 
 ```python
-def run_with_limit(wallet, actor, prompt, provider, endpoint=None):
+def run_with_limit(wallet, actor, prompt):
     limit = wallet.budget(name="receiving-demo-v1", limit=4)
-    with limit.protect(provider=provider, endpoint=endpoint):
+    with limit:
         return actor.run(prompt)
 ```
 
+The context covers the four default routes below across the **whole process**, including worker threads. It rejects unmatched HTTPX POSTs, including unrelated uploads, and unsupported Bedrock model POSTs. For a custom endpoint, nest `with limit.protect(provider=provider, endpoint=endpoint):` inside the limit block. Use `protect` alone for the original route-specific behavior. Other HTTP libraries, direct Doctor probes and separate processes are outside this guard.
+
 | Actor provider | Guard configuration |
 | --- | --- |
-| `openai-runtime` | Use the same API endpoint as the actor, including any custom base URL. |
+| `openai-runtime` | Default base `https://api.openai.com/v1`. Declare other endpoints explicitly. |
 | `bedrock-runtime` | Use the matching Bedrock route with IAM or API key authentication on the actor. |
-| `ollama-runtime` | Pass the exact local or cloud endpoint used by the actor. |
-| `vllm-runtime` | Match the OpenAI-compatible endpoint, including the API path. |
+| `ollama-runtime` | Default `http://127.0.0.1:11434`. Declare cloud and other endpoints explicitly. |
+| `vllm-runtime` | Default `http://127.0.0.1:8000/v1`. Match the API path for custom endpoints. |
 
 A caller timeout can leave a worker running. Keep its protection in place. Review [provider scope and transport rules](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md) before using custom clients or parallel workers.
 

@@ -52,6 +52,12 @@ finally:
 
 El ejemplo presupone un System y entradas definidos. Construir un objeto resuelve destino e identidad, sin activar captura. Usa un solo destino global. Al salir de un bloque se restaura el anterior incluso ante errores. Cada tarea hereda el contexto al crearse. En un hilo nuevo usa un bloque explícito o propaga el contexto. Una ejecución iniciada mantiene su destino hasta finalizar. Los lectores de `walletkit.open()` rechazan la activación.
 
+## Presupuesto y recuperación
+
+`with budget:` protege en el proceso las rutas predeterminadas de los cuatro proveedores. Una reserva cubre un intento incluso con protección anidada del mismo presupuesto. Para destinos personalizados, anida `with budget.protect(provider=..., endpoint=...):`. El modo global rechaza POST de HTTPX sin cobertura y peticiones de modelos Bedrock no cubiertas. Esto incluye POST de HTTPX ajenos al modelo. Otros transportes y procesos quedan fuera. Mantén el contexto hasta que terminen los trabajadores.
+
+`wallet.latest(name=None, status=None)` devuelve la última raíz según el orden de history o `None`. `execution.result()` reconstruye el RunResult únicamente si su evidencia se conserva al exportar. Ante `CaptureError`, consulta `execution.evidence()` sin repetir la ejecución. No hay escritura ni inferencia al reconstruir.
+
 ## CLI
 
 [Instala la pareja compatible](README.md#installation) desde el índice, archivos locales o el repositorio.
