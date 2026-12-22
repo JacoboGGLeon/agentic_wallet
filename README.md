@@ -12,7 +12,9 @@
 
 **Keep an execution record after Python exits and put a persistent limit on model requests.** Agentic Wallet captures runs from [Agentic Systems](https://github.com/JacoboGGLeon/agentic_systems) in a local directory or Amazon S3. Look up a run by ID, inspect its nested evidence and account for retries across sessions.
 
-**Would you pay this $2,500 invoice?** You ordered 100 units at $25 each. The supplier billed all 100. Your warehouse counted 92. Tomorrow, a reviewer will ask why you flagged $200. Recover the original calculation even after the notebook restarts.
+**Yesterday you flagged $200. This morning Finance wants to know why the file says $250.**
+
+The notebook kernel has restarted. You're on a different shift. Can you account for the extra $50 without running the investigation again?
 
 [Install](#installation) · [Build the example](#from-zero-to-hero) · [Storage](#two-storage-patterns) · [Tutorials](#tutorials) · [API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md) · [CLI](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md#cli)
 
@@ -95,9 +97,15 @@ Choose one of `path=` and `s3=`. A boto3 session resolves AWS credentials and re
 
 ## From zero to hero
 
-Use a fresh directory and the paired wheels. Save Levels 1 through 3 as `audit.py`. This is the [Systems investigation](https://github.com/JacoboGGLeon/agentic_systems#from-zero-to-hero) with just the quantity checks. No model or cloud account is needed.
+### Level 1 — Five minutes before you log off
 
-### Level 1 — Save the first $200 finding
+Maya from Finance has a favor to ask.
+
+> “I'm taking this to the morning meeting. Can I open the original numbers on my own?”
+
+Rewind to yesterday's first delivery. You were billed for 100 units at $25 each. Only 92 arrived. This time you'll keep the first calculation as soon as you make it.
+
+*Start in a fresh directory with the paired wheels. Save Levels 1 through 3 as `audit.py`. This shorter version of the [Systems investigation](https://github.com/JacoboGGLeon/agentic_systems#from-zero-to-hero) follows the quantities. It runs offline.*
 
 ```python
 import agentic_systems as toolkit
@@ -117,9 +125,18 @@ with walletkit.capture(path="./my-wallet") as wallet:
     result = reconcile.run(invoice)
     assert result.ok and result.data == {"missing": 8, "disputed_usd": 200}
     assert wallet.execution(result.execution_id).evidence() == result.evidence()
+    print(f"Saved the first finding: ${result.data['disputed_usd']}.")
 ```
 
-### Level 2 — Stop the batch at $250 in disputes
+```text
+Saved the first finding: $200.
+```
+
+### Level 2 — One invoice becomes a batch
+
+Two more receiving slips land on your desk. The first says 98 units arrived. The other says 90. Both invoices bill 100. Maya wants to review the day's discrepancies together as soon as they reach $250.
+
+You gather all three deliveries in an Environment. The first invoice is part of the batch, so its standalone calculation stays separate from the running total.
 
 ```python
 from pydantic import BaseModel
@@ -166,11 +183,11 @@ flowchart LR
     D --> E["Inspect lineage"]
 ```
 
-### Level 3 — The supplier promised replacements. Can you prove what happened?
+### Level 3 — A correction arrives just before closing
 
-> Eight units were damaged in transit. We will ship replacements on Friday.
+The supplier has promised to ship replacements on Friday. Then someone submits a corrected count of **−1**. You want Maya to see why the correction failed as well as where the batch stopped.
 
-The note promises dispatch on Friday. A reviewer still needs the original counts. Capture the batch and a separate invalid submission, then keep their IDs for the next shift.
+Activate Wallet once. Run the batch and the correction. Save their IDs so Maya can open the exact records even if the night shift adds more.
 
 ```python
 from pathlib import Path
@@ -190,11 +207,13 @@ Path("invoice-ids.txt").write_text(
 )
 ```
 
-Run `python audit.py`. The standalone Tool, the Environment and the rejected System create three root records. The two checks inside the batch stay in its evidence.
+Run `python audit.py`. You can close Python now. Maya has two IDs in `invoice-ids.txt`. Wallet has the original Tool run, the batch and the failed correction.
 
-### Level 4 — Reconstruct the dispute after a restart
+### Level 4 — The next morning, the kernel is empty
 
-Run `python review.py` in the same directory under the same identity with the following code. The reader needs only Wallet, the paired SDK and the saved records. No business functions run again.
+Maya opens the notebook. All the variables are gone. She still has the Wallet directory and your two IDs.
+
+She saves this as `review.py` and runs `python review.py` from the same directory under the same storage identity. Watch what she can recover without importing your invoice code.
 
 ```python
 from pathlib import Path
@@ -213,12 +232,18 @@ checks = [step for step in trace["steps"]
           if step["kind"] == "tool" and step["title"] == "reconcile"]
 amounts = [step["evidence"]["output"]["data"]["disputed_usd"] for step in checks]
 assert amounts == [200, 50]
-print(amounts)
+print(" + ".join(f"${amount}" for amount in amounts), "=", f"${sum(amounts)}")
 ```
 
-### Level 5 — Inspect history and usage
+```text
+$200 + $50 = $250
+```
 
-Append this block to `review.py`.
+There it is. The second truck was short by two units. Maya can point to both calculations in the saved lineage. The third invoice never ran.
+
+### Level 5 — Did the rejected correction change the total?
+
+Maya appends this block to `review.py` to check which runs belong together.
 
 ```python
 latest = reader.latest()
@@ -229,13 +254,17 @@ history.show()
 reader.usage().show()
 ```
 
+In the fresh directory, the first pass shows **three records**. The rejected count has its own error record. The two calculations that made up $250 belong to the batch. The original $200 check appears separately, so adding up every record would double-count the first delivery.
+
 Use `reader.latest(name=..., status=...)` for the newest matching root by start time. Empty queries return `None`. An execution can be incomplete. If its evidence cannot round-trip through the installed SDK, `execution.result()` raises `walletkit.CaptureError`. Inspect `execution.evidence()` for the saved snapshot.
 
 History counts unique root executions. Select an execution to inspect nested participants without counting their usage a second time. Capture supports Agent, System, Environment and Eval runs, including compiled executions.
 
-### Level 6 — Check a persistent request budget
+### Level 6 — How many requests did the morning meeting cost?
 
-Append this block to `audit.py` and run the file again. The three local executions add three more records. Checking capacity consumes no requests.
+Maya has four model requests available for following up with suppliers. She wants to know how many are left after opening yesterday's records.
+
+Append this block to `audit.py` and run it again. You'll add three more local records. The budget persists across runs.
 
 ```python
 with walletkit.capture(path="./my-wallet") as wallet:
@@ -245,7 +274,14 @@ with walletkit.capture(path="./my-wallet") as wallet:
     assert budget.remaining() == 4 - before
     assert budget.used() == before
     budget.status().show()
+    print(f"Requests remaining: {budget.remaining()}")
 ```
+
+```text
+Requests remaining: 4
+```
+
+All four are still available. Maya walks into the meeting with the original counts, the failed correction and an explanation for every dollar. She hasn't spent a single model request.
 
 A budget name identifies a persistent counter in its scope. Reopening that budget preserves previous usage. A check only observes capacity. Each matching request under protection reserves a slot before sending, including attempts that fail or retry.
 

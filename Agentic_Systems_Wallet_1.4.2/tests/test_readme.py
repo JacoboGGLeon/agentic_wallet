@@ -29,6 +29,7 @@ assert before in (3, 6)
 assert audit.run(invoice).ok
 assert wallet.history().total == before
 """
+    output = []
     for selection in (
         [quickstart + "\nwallet.deactivate()"],
         blocks[:3] + [check_stop],
@@ -36,9 +37,16 @@ assert wallet.history().total == before
         blocks[:3] + blocks[5:],
         blocks[3:5],
     ):
-        subprocess.run(
+        process = subprocess.run(
             [sys.executable, "-I", "-X", "utf8", "-c", LOADER + "\n".join(selection)],
             cwd=tmp_path, env=env, check=True, timeout=90,
+            stdout=subprocess.PIPE, encoding="utf-8",
         )
+        output.extend(process.stdout.splitlines())
+    shown = re.findall(r"```text\n(.*?)\n```", source, re.S)
+    assert len(shown) == 3
+    assert [line for line in output if line in shown] == [
+        shown[0], shown[1], shown[0], shown[2], shown[1],
+    ]
     ids = (tmp_path / "invoice-ids.txt").read_text(encoding="utf-8").splitlines()
     assert len(set(ids)) == 2
