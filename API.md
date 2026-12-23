@@ -1,6 +1,6 @@
 # API pública — agentic-wallet 1.5.0
 
-[Inicio](README.md) · [Identidad y almacenamiento](PORTABILITY.md) · [Pruebas](TESTING.md)
+[Dos Wallets paso a paso](examples/Two_Wallets.ipynb) · [Inicio](README.md) · [Identidad y almacenamiento](PORTABILITY.md) · [Pruebas](TESTING.md)
 
 En la [investigación de discrepancias](INVOICE_AUDIT.md), recupera el Environment con `reader.execution(execution_id).result()`. Su método `lineage().to_dict()` permite identificar cada llamada a la Tool. La lectura funciona sin reactivar la captura ni consumir solicitudes.
 
@@ -55,6 +55,10 @@ finally:
 ```
 
 El ejemplo presupone un System y entradas definidos. Construir un objeto resuelve destino e identidad, sin activar captura. Usa un solo destino global. Al salir de un bloque se restaura el anterior incluso ante errores. Cada tarea hereda el contexto al crearse. En un hilo nuevo usa un bloque explícito o propaga el contexto. Una ejecución iniciada mantiene su destino hasta finalizar. Los lectores de `walletkit.open()` rechazan la activación.
+
+### Qué queda en el historial
+
+En [Dos Wallets](examples/Two_Wallets.ipynb) puedes elegir una consulta de la Skill sin ejecutar las otras dos. Para automatizar una secuencia, conecta las Tools como nodos de un Graph en Systems. Una llamada interna a otra Tool no crea un nodo en el grafo exterior. Wallet conserva la trayectoria registrada por Systems. Al leerla, distingue los pasos de la venta de las consultas posteriores.
 
 ## Presupuesto y recuperación
 

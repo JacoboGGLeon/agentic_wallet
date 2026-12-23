@@ -198,6 +198,14 @@ Direct HTTP probes such as Doctor fall outside the guard. Read remaining
 attempts with `budget.remaining()` or `budget.status().remaining`. Preserve
 the budget name, limit and destination across restarts.
 
+For an auditable sequence, model independent Tools as explicit Systems Graph nodes. A Skill groups capabilities and instructions without scheduling them. An Agent can own the graph and a System can coordinate participants. Inspect the recorded root and descendants. Never infer extra nodes from nested Python calls or present a later audit as part of the original sale.
+
+## London bakery walkthrough
+
+[Run the London bakery notebook](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/examples/Two_Wallets.ipynb). Read the `personal` and `business` directories produced by the Systems Saturday example under the original identity. Use the `receipt-id.json` file in each folder and the additional `cost-id.json` in `business`. The notebook can also create standalone fixtures. Project fields before capture, verify both histories before and after readback, and obtain fresh approval for any new order. Filesystem or IAM permissions must enforce access.
+
+Six regular pastries and a loaf exceed 300 MXN. Three vanilla minis, three chocolate minis and one traditional loaf cost GBP 10.50 or 264.60 MXN at the example rate including the fee. A new rate of 25 gives 275.63 MXN. Treat the two live model examples as historical measurements. Reopening a receipt requires no inference.
+
 ## Published ADA validation · 2026-12-17
 
 The published Systems 2.1.11 / Wallet 1.4.1 pair passed focused Bedrock IAM, S3

@@ -1,4 +1,5 @@
 """Run the README as separate offline scripts against the installed wheel."""
+import json
 import os
 from pathlib import Path
 import re
@@ -54,12 +55,15 @@ def test_installed_readme(tmp_path):
     from importlib.metadata import distribution
 
     source = (ROOT / "README.md").read_text(encoding="utf-8")
+    story = source.split("<!-- london-start -->")[1].split("<!-- london-end -->")[0]
+    source = source.replace(story, "")
     blocks = re.findall(r"```python\n(.*?)\n```", source, re.S)
     quick, standalone, receipt, lineage, usage, budget, runtime, storage, save_quote, read_quote = blocks
     shown = re.findall(r"```text\n(.*?)\n```", source, re.S)
     assert len(shown) == 5
     sdk = distribution("agentic-systems").read_text("METADATA").replace("\r\n", "\n")
-    lesson = re.findall(r"```python\n(.*?)\n```", sdk, re.S)
+    legacy = re.sub(r"<!-- london-start -->.*?<!-- london-end -->", "", sdk, flags=re.S)
+    lesson = re.findall(r"```python\n(.*?)\n```", legacy, re.S)
     assert "def save_shift()" in lesson[-1]
     env = {k: v for k, v in os.environ.items() if not k.startswith("AGENTIC_WALLET_")}
     env["AWS_EC2_METADATA_DISABLED"] = "true"
@@ -70,6 +74,14 @@ def test_installed_readme(tmp_path):
             cwd=folder, env=env, check=True, timeout=90,
             stdout=subprocess.PIPE, encoding="utf-8",
         ).stdout.strip()
+
+    folder = tmp_path / "marisol"
+    folder.mkdir()
+    env["AGENTIC_WALLET_CONFIG"] = str(folder / "config.json")
+    writer, reader = re.findall(r"```python\n(.*?)\n```", story, re.S)
+    run(writer)
+    expected, = re.findall(r"```text\n(.*?)\n```", story, re.S)
+    assert run(reader) == run(reader) == expected
 
     folder = tmp_path / "london"
     folder.mkdir()
@@ -95,3 +107,18 @@ def test_installed_readme(tmp_path):
         assert run(budget, runtime, storage).endswith(shown[3])
         assert run(receipt, usage) == "\n".join([shown[0], shown[2]])
         assert before == (folder / "receipt.txt").read_bytes()
+
+
+def test_two_wallets_notebook_offline(tmp_path):
+    notebook = json.loads((ROOT / "examples/Two_Wallets.ipynb").read_bytes())
+    cells = ["".join(c["source"]) for c in notebook["cells"] if c["cell_type"] == "code"]
+    script = tmp_path / "two_wallets.py"
+    script.write_text(LOADER + "\n\n".join(cells), encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if not k.startswith("AGENTIC_WALLET_")}
+    env.update(AGENTIC_WALLET_CONFIG=str(tmp_path / "config.json"),
+               AWS_EC2_METADATA_DISABLED="true", TMPDIR=str(tmp_path))
+    result = subprocess.run(
+        [sys.executable, "-I", "-X", "utf8", str(script)], env=env, cwd=tmp_path,
+        check=True, stdout=subprocess.PIPE, encoding="utf-8", timeout=120,
+    )
+    assert result.stdout.splitlines()[-2:] == ["Historial personal 1", "Historial de la tienda 2"]

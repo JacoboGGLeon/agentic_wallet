@@ -13,9 +13,7 @@
 
 **Keep an execution record after Python exits and put a persistent limit on model requests.** Agentic Wallet captures runs from [Agentic Systems](https://github.com/JacoboGGLeon/agentic_systems) in a local directory or Amazon S3. Look up a run by ID, inspect its nested evidence and account for retries across sessions.
 
-**Yesterday the bakery took three orders. Only one reached the baker.**
-
-Open a saved receipt after a restart, follow the stock check and find the one-peso mistake before the next shift.
+**One breakfast, two Wallets.** Marisol wants to remember what she ordered. Tomás wants to know what it cost his bakery to understand her.
 
 [Install](#installation) · [Build the example](#from-zero-to-hero) · [Storage](#two-storage-patterns) · [Tutorials](#tutorials) · [API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md) · [CLI](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md#cli) · [Skill](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/skills/agentic-wallet/SKILL.md) · [Download ChatGPT/Codex Skill (.zip)](https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/downloads/agentic-wallet-skill-1.5.0.zip)
 
@@ -88,6 +86,101 @@ Choose one of `path=` and `s3=`. A boto3 session resolves AWS credentials and re
 | Explore results visually | Optional monitor | History, usage and individual executions |
 
 ## From zero to hero
+
+<!-- london-start -->
+### Chapter II · The invisible receipt
+
+Last Saturday, Marisol left a Mexican bakery in London with a loaf of *pan de muerto* and six small conchas. This Saturday, her flatmates are coming along.
+
+“What were those little ones called again?”
+
+Across town, Tomás is planning the next batch. The till tells him how many pastries he sold. He wants to know why the smaller ones made such a difference.
+
+You can open both histories. Each of them needs only one.
+
+[Read the original conversation in Agentic Systems](https://github.com/JacoboGGLeon/agentic_systems#from-zero-to-hero)
+
+![Two readers recover different parts of the same Saturday order](https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/docs/assets/flow-76a7ee154b577614.png)
+
+### Saturday · Save what each person needs
+
+In a fresh directory, run this self-contained replay once with the paired packages. The figures come from the London example. Select fields **before** capture because a Tool's inputs are part of its evidence.
+
+```python
+from pathlib import Path
+import agentic_systems as toolkit
+import agentic_wallet as walletkit
+
+@toolkit.tool
+def receipt(folio: str, details: dict) -> dict:
+    """Save one participant's view of the approved basket."""
+    return {"folio": folio, **details}
+
+views = {
+    "personal": {"vanilla_minis": 3, "chocolate_minis": 3,
+                 "traditional_loaf": 1, "fee": 1260, "total": 26460},
+    "business": {"offers_pence": [1200, 1050], "accepted_pence": 1050},
+}
+for role, details in views.items():
+    with walletkit.capture(path=f"./{role}"):
+        run = receipt.run({"folio": "LON-0211", "details": details})
+    assert run.ok
+    Path(f"{role}.id").write_text(run.execution_id, encoding="utf-8")
+```
+
+### A week later · Close Python first
+
+Start another Python process in the same directory. The original Tool can stay in last week’s script.
+
+```python
+from pathlib import Path
+import agentic_wallet as walletkit
+
+def recall(role):
+    reader = walletkit.open(path=f"./{role}")
+    key = Path(f"{role}.id").read_text(encoding="utf-8")
+    return reader.execution(key).result().data
+
+hers = recall("personal")
+shop = recall("business")
+assert hers["folio"] == shop["folio"]
+assert shop["accepted_pence"] * 24 + hers["fee"] == hers["total"]
+print(hers["vanilla_minis"], "vanilla minis and", hers["chocolate_minis"], "chocolate minis")
+print(f"GBP {shop['accepted_pence'] / 100:.2f} plus the card fee came to MXN {hers['total'] / 100:.2f}")
+```
+
+```text
+3 vanilla minis and 3 chocolate minis
+GBP 10.50 plus the card fee came to MXN 264.60
+```
+
+The regulars would have put Marisol 2.40 pesos over budget. The minis kept six places at the table. In the [full walkthrough](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/examples/Two_Wallets.ipynb), a fresh quote at 25 pesos to the pound comes to **275.63 MXN**. Remembering a basket never authorizes a second order.
+
+### What did it cost to understand her?
+
+The business Wallet also holds a digital receipt. A Tool multiplies recorded input and output tokens by separate rates. The two live runs below used the same script. Each made two model requests. Reopening the receipts made zero.
+
+| Run | Input tokens | Output tokens | Estimated inference USD |
+| --- | ---: | ---: | ---: |
+| Offline fixture | 0 | 0 | 0 |
+| OpenAI GPT-4.1 mini | 1,045 | 48 | 0.0004948 |
+| Bedrock Nova Pro | 1,097 | 85 | 0.0011496 |
+
+The example uses reference rates per million input and output tokens of $0.40 and $1.60 for [OpenAI](https://developers.openai.com/api/docs/models/gpt-4.1-mini), and $0.80 and $3.20 for [Nova Pro](https://aws.amazon.com/blogs/machine-learning/prompting-for-the-best-price-performance/). Estimates exclude storage and compute. The two local folders illustrate separate records under one identity. Enforce access with filesystem permissions or IAM in a real deployment.
+
+**What can you see in a receipt?** Give each operation you want to inspect its own Graph node in Systems. Calling one Tool inside another does not add a node to the outer graph. Wallet lets you follow the recorded steps. In the [notebook](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/examples/Two_Wallets.ipynb), a Skill groups three independent Tools so you can choose a question without running a whole audit.
+
+### The next Saturday
+
+Tomás has added a line to the menu. *Pan de muerto. Orange blossom, sugar and little bones made of dough.*
+
+Marisol takes a photo for her brother in Mexico. Last week he sent her a picture of the family’s bread. This week he’s the one asking, “Where’s mine?”
+<!-- london-end -->
+
+<details>
+<summary>Earlier tutorial · Three orders at the eight-concha counter</summary>
+
+The following independent exercises use different prices and receipts. Start in a new directory.
 
 ### The first receipt of the day
 
@@ -251,6 +344,8 @@ Reuse the same budget name to keep the counter across restarts. A retry after a 
 
 [Open the monitor](#inspect-runs-in-the-monitor) to explore the shift. For a batch with a stop rule and a rejected correction, try the [advanced invoice investigation](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/INVOICE_AUDIT.md).
 
+</details>
+
 ## Runtime and providers
 
 The following helper defines a guarded operation. Calling it with a model-backed actor can spend real requests. Configure the actor separately, agree on the budget first and keep protection active until the workers finish.
@@ -295,6 +390,9 @@ def read_order(prefix, storage_session, execution_id):
 
 For an exchange across identities, [export and verify selected evidence](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md). Sharing a file does not merge counters or grant IAM permissions. Evidence can contain business inputs, model outputs and errors. Review what you store or share. Wallet does not automatically redact or sign records.
 
+<details>
+<summary>Earlier tutorial · Ana and the 14.40 peso card fee</summary>
+
 ### Where did the extra 14.40 pesos come from?
 
 In [Ana’s London order](https://github.com/JacoboGGLeon/agentic_systems#give-me-media-docena-please), the till showed £12 for one pan de muerto and six conchas. Her phone showed 288 pesos. The card estimate was 302.40. The next morning, as she puts her grandmother’s photograph beside the pan de muerto, she asks, “Did you charge me for another concha?”
@@ -329,6 +427,8 @@ print(f'{bill["base"]/100:.2f} MXN + {bill["fee"]/100:.2f} fee = {bill["total"]/
 
 The difference was the simulated card fee. This record explains the original quote. To establish what Ana actually paid for five conchas, you would need the payment receipt.
 
+</details>
+
 ### Inspect runs in the monitor
 
 The optional Streamlit dashboard reads the configured store. Start it from the same directory as the example. The configuration command persists a default destination. Use a separate `AGENTIC_WALLET_CONFIG` file for this exercise and remove any S3 override from the test environment.
@@ -352,6 +452,8 @@ Systems Doctor reports SDK dependencies and provider configuration offline by de
 Copy the complete [Wallet authoring Skill](https://github.com/JacoboGGLeon/agentic_wallet/tree/main/skills/agentic-wallet) into a fresh project’s `.agents/skills/` directory. Pair it with the Systems Skill exported from your matching SDK. Installing the wheel alone does not register a Skill with an assistant.
 
 ## Tutorials
+
+[Run the London bakery notebook](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/examples/Two_Wallets.ipynb) with the paired packages in a fresh kernel.
 
 1. [Build a System](https://github.com/JacoboGGLeon/agentic_systems/blob/main/docs/ONBOARDING_FIRST_RUN.md) with a graph and a runtime.
 2. [Explore the receiving notebook](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/examples/Recepciones_Cuatro_Soluciones_Agentic_Wallet.ipynb) to compare four approaches.

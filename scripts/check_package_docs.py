@@ -60,7 +60,8 @@ def check_guides():
         with zipfile.ZipFile(paired) as archive:
             info, = (p for p in archive.namelist() if p.endswith(".dist-info/METADATA"))
             sdk = message_from_bytes(archive.read(info)).get_payload(decode=True).decode()
-        standalone = re.findall(r"```python\n(.*?)\n```", source.decode().replace("\r\n", "\n"), re.S)[1]
+        legacy = re.sub(r"<!-- london-start -->.*?<!-- london-end -->", "", source.decode(), flags=re.S)
+        standalone = re.findall(r"```python\n(.*?)\n```", legacy.replace("\r\n", "\n"), re.S)[1]
         for part in standalone.removesuffix("\n\nsave_shift()").split("\n\n"):
             assert part in sdk.replace("\r\n", "\n"), part
     logo = (ROOT / "Agentic_Systems_Wallet_1.4.2/library/agentic_wallet/assets/agentic-systems-wallet.png")
