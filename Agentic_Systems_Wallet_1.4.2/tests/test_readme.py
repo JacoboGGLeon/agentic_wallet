@@ -55,9 +55,9 @@ def test_installed_readme(tmp_path):
 
     source = (ROOT / "README.md").read_text(encoding="utf-8")
     blocks = re.findall(r"```python\n(.*?)\n```", source, re.S)
-    quick, standalone, receipt, lineage, usage, budget, runtime, storage = blocks
+    quick, standalone, receipt, lineage, usage, budget, runtime, storage, save_quote, read_quote = blocks
     shown = re.findall(r"```text\n(.*?)\n```", source, re.S)
-    assert len(shown) == 4
+    assert len(shown) == 5
     sdk = distribution("agentic-systems").read_text("METADATA").replace("\r\n", "\n")
     lesson = re.findall(r"```python\n(.*?)\n```", sdk, re.S)
     assert "def save_shift()" in lesson[-1]
@@ -70,6 +70,15 @@ def test_installed_readme(tmp_path):
             cwd=folder, env=env, check=True, timeout=90,
             stdout=subprocess.PIPE, encoding="utf-8",
         ).stdout.strip()
+
+    folder = tmp_path / "london"
+    folder.mkdir()
+    env["AGENTIC_WALLET_CONFIG"] = str(folder / "config.json")
+    quote_tool, = [block for block in lesson if "def london_quote(" in block]
+    (folder / "london.py").write_text(quote_tool, encoding="utf-8")
+    run("sys.path.insert(0, '.')", save_quote)
+    (folder / "london.py").unlink()
+    assert run(read_quote, "assert archive.history().total == 1") == shown[4]
 
     for label, writer in (("wallet", standalone), ("systems", "\n".join(lesson + ["save_shift()"]))):
         folder = tmp_path / label

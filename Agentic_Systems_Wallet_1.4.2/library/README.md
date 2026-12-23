@@ -319,6 +319,40 @@ def read_order(prefix, storage_session, execution_id):
 
 For an exchange across identities, [export and verify selected evidence](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md). Sharing a file does not merge counters or grant IAM permissions. Evidence can contain business inputs, model outputs and errors. Review what you store or share. Wallet does not automatically redact or sign records.
 
+### Where did the extra 14.40 pesos come from?
+
+In [Ana’s London order](https://github.com/JacoboGGLeon/agentic_systems#give-me-media-docena-please), the till showed £12 for one pan de muerto and six conchas. Her phone showed 288 pesos. The card estimate was 302.40. The next morning, as she puts her grandmother’s photograph beside the pan de muerto, she asks, “Did you charge me for another concha?”
+
+Save the `london.py` block from Systems in this directory. Capture the original quote in its own wallet so the three orders from the Mexican bakery stay together.
+
+```python
+from pathlib import Path
+import agentic_wallet as walletkit
+from london import london_quote, terms
+
+with walletkit.capture(path="./london-wallet"):
+    estimate = london_quote.run({"loaves": 1, "conchas": 6}, context=terms)
+    Path("quote.txt").write_text(estimate.execution_id, encoding="utf-8")
+```
+
+Close Python. In a new process, open the saved quote without calling the Tool or looking up today’s exchange rate.
+
+```python
+from pathlib import Path
+import agentic_wallet as walletkit
+
+archive = walletkit.open(path="./london-wallet")
+saved = archive.execution(Path("quote.txt").read_text(encoding="utf-8")).result()
+bill = saved.data
+print(f'{bill["base"]/100:.2f} MXN + {bill["fee"]/100:.2f} fee = {bill["total"]/100:.2f} MXN')
+```
+
+```text
+288.00 MXN + 14.40 fee = 302.40 MXN
+```
+
+The difference was the simulated card fee. This record explains the original quote. To establish what Ana actually paid for five conchas, you would need the payment receipt.
+
 ### Inspect runs in the monitor
 
 The optional Streamlit dashboard reads the configured store. Start it from the same directory as the example. The configuration command persists a default destination. Use a separate `AGENTIC_WALLET_CONFIG` file for this exercise and remove any S3 override from the test environment.
@@ -334,6 +368,8 @@ Stop the server with Ctrl+C. From a notebook, use `monitor = reader.monitor()` a
 ## CLI and authoring Skill
 
 **[Download the Agentic Wallet 1.5.0 Skill for ChatGPT or Codex (.zip)](https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/downloads/agentic-wallet-skill-1.5.0.zip)**
+
+The ZIP guides your assistant. Install the [Python packages](#installation) separately. Check the active environment with `python -m pip show agentic-systems agentic-wallet` or `%pip show agentic-systems agentic-wallet` in a notebook. This guide targets Wallet 1.5.0 with Systems 2.2.0.
 
 Systems Doctor reports SDK dependencies and provider configuration offline by default. Wallet Doctor resolves storage identity and prints JSON without enabling capture. S3 diagnostics may call AWS. The legacy `Destino S3` key can also contain a local file URI.
 

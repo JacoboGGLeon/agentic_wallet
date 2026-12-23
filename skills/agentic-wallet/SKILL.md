@@ -14,13 +14,50 @@ Use the public `agentic_wallet` module and one Wallet handle. Distribution name:
 Python 3.11+. Verify installed versions and signatures before executing examples;
 check current PyPI metadata when asked for the latest version. Do not confuse
 the original bundle folder version 1.4.2 with the Python package version.
-Pin `agentic-wallet==1.5.0` with `agentic-systems==2.2.0`, or install the
-hash-verified supplied wheels during release validation. Verify registry
-availability before choosing an index install.
 Wallet 1.3.0 lacks path= and protect().
 
 This is a Codex/ChatGPT instruction skill, separate from a runtime
 `agentic_systems.skill`. It does not install the library or change credentials.
+
+## Check the active Python first
+
+Importing this Skill does not install the Python packages. Before writing or
+running version-specific code, check the user's actual interpreter or notebook
+kernel once. Run this read-only snippet there when available. If you only have
+a separate sandbox, ask for the output from the target instead. Do not infer
+the user's versions from your sandbox. Skip setup for conceptual questions.
+
+```python
+import sys
+from importlib.metadata import PackageNotFoundError, version
+
+print(sys.executable, sys.version.split()[0])
+if not ((3, 11) <= sys.version_info[:2] <= (3, 14)):
+    print("Use a tested Python 3.11 through 3.14 environment.")
+for package, target in {'agentic-systems': '2.2.0', 'agentic-wallet': '1.5.0'}.items():
+    try:
+        installed = version(package)
+    except PackageNotFoundError:
+        installed = "missing"
+    status = "OK" if installed == target else "check compatibility"
+    print(f"{package}: {installed} (guide {target}) - {status}")
+```
+
+Report missing packages or mismatches before suggesting examples. If the
+versions match, continue without reinstalling. Systems 2.1.10 and 2.1.11 also work with Wallet 1.5.0. Keep those installations for supported routes. Direct Tool capture with context needs Systems 2.2.0.
+Respect project pins. Never silently replace or downgrade dependencies.
+
+If setup is needed, explain the difference and offer this command in a fresh
+environment only after verifying the versions exist on the chosen index:
+
+```bash
+python -m pip install "agentic-systems==2.2.0" "agentic-wallet==1.5.0"
+```
+
+Use the printed interpreter in place of `python`. In a notebook use `%pip install`
+with the same pins, then restart the kernel and repeat the check. Before
+publication use matching verified local wheels or explain what is unavailable.
+Do not install without permission. Check signatures after installation.
 
 ## Pair with the Systems skill
 
