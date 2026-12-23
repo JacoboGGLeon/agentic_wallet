@@ -21,11 +21,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Fetch sealed Systems 2.2.0 from PUB5 (run 51203981989)
+      - name: Fetch the exact PUB5 wheel from Actions or PyPI
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api repos/JacoboGGLeon/agentic_systems/actions/artifacts/17609161418/zip > pub5.zip
-      - run: python scripts/verify_systems.py pub5.zip
+        run: python scripts/verify_systems.py --fetch
       - run: python -m pip install sdk-dist/*.whl . 'pytest>=8,<10'
       - run: python -m pip check
       - name: Run baseline and isolated mutants

@@ -33,6 +33,31 @@ def extract(path, destination):
     (destination / WHEEL).write_bytes(data)
 
 
+def fetch(destination):
+    """Use the sealed archive, or its exact public wheel after artifact expiry."""
+    import subprocess
+    from tempfile import TemporaryDirectory
+    from release_index import download, release
+
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / "pub5.zip"
+        with path.open("wb") as stream:
+            result = subprocess.run(
+                ["gh", "api", "repos/JacoboGGLeon/agentic_systems/actions/artifacts/17609161418/zip"],
+                stdout=stream, check=False,
+            )
+        if result.returncode == 0:
+            extract(path, destination)
+            return
+    print("PUB5 unavailable. Checking the pinned public wheel.")
+    index = release("agentic-systems", "2.2.0")
+    if not index or WHEEL not in index:
+        raise ValueError("Sealed Systems wheel unavailable")
+    data = download(index[WHEEL], DIGEST)
+    destination.mkdir()
+    (destination / WHEEL).write_bytes(data)
+
+
 if __name__ == "__main__":
     import os
     import sys
@@ -41,7 +66,9 @@ if __name__ == "__main__":
         raise ValueError("Systems commit differs from the seal")
 
     directory = Path("sdk-dist")
-    if len(sys.argv) == 2:
+    if sys.argv[1:] == ["--fetch"]:
+        fetch(directory)
+    elif len(sys.argv) == 2:
         extract(Path(sys.argv[1]), directory)
     wheel, = directory.glob("*.whl")
     if wheel.name != WHEEL:

@@ -1,76 +1,65 @@
-name: Publish agentic-wallet to PyPI
+name: Promote reviewed Wallet distributions
 on:
   workflow_dispatch:
     inputs:
-      version:
-        description: Version to publish (must match the built distributions)
+      quality_run_id:
+        description: Approved Wallet quality run on main
         required: true
         type: string
-        default: '1.5.0'
+      manifest_sha256:
+        description: Reviewed SHA-256 of release/wallet-1.5.0.json
+        required: true
+        type: string
+      confirm_publish:
+        description: Publish the approved pair to production PyPI
+        type: boolean
+        default: false
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: pypi-publish
   cancel-in-progress: false
+env:
+  QUALITY_RUN_ID: ${{ inputs.quality_run_id }}
+  MANIFEST_SHA256: ${{ inputs.manifest_sha256 }}
 jobs:
-  validate:
+  preview:
     if: github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/ci.yml
+    runs-on: ubuntu-latest
+    outputs:
+      state: ${{ steps.check.outputs.state }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/promote_wallet.py preview
   publish:
-    needs: validate
+    needs: preview
+    if: github.ref == 'refs/heads/main' && inputs.confirm_publish == true && needs.preview.outputs.state == 'absent'
     runs-on: ubuntu-latest
     environment:
       name: pypi
       url: https://pypi.org/project/agentic-wallet/
     permissions:
       contents: read
+      actions: read
       id-token: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
         with:
-          name: packages-ubuntu-latest-3.11
-          path: dist
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - uses: actions/download-artifact@v4
-        with:
-          name: paired-sdk-candidate
-          path: paired-sdk
-      - name: Require the published SDK dependency and compare executable payload
-        run: |
-          python -m pip download --no-deps --no-cache-dir --only-binary=:all: --dest published-sdk 'agentic-systems==2.2.0'
-          python - <<'PY'
-          from pathlib import Path
-          import zipfile
-          def payload(directory):
-              with zipfile.ZipFile(next(Path(directory).glob('*.whl'))) as archive:
-                  return {name: archive.read(name) for name in archive.namelist()
-                          if name.startswith('agentic_systems/') and name.endswith('.py')}
-          assert payload('published-sdk') == payload('paired-sdk'), 'Published SDK differs from the tested pair'
-          PY
-      - name: Verify requested release and exact artifact set
+          persist-credentials: false
+      - id: recheck
         env:
-          EXPECTED_VERSION: ${{ inputs.version }}
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          from email.parser import Parser
-          import os, re, tarfile, zipfile
-          version = os.environ['EXPECTED_VERSION']
-          assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+(?:rc[0-9]+)?', version), 'Invalid version'
-          expected = {f'agentic_wallet-{version}-py3-none-any.whl', f'agentic_wallet-{version}.tar.gz'}
-          assert {p.name for p in Path('dist').iterdir()} == expected, 'Unexpected distributions'
-          with zipfile.ZipFile(Path('dist') / f'agentic_wallet-{version}-py3-none-any.whl') as archive:
-              raw = archive.read(f'agentic_wallet-{version}.dist-info/METADATA').decode()
-              metadata = Parser().parsestr(raw)
-              assert metadata['Name'] == 'agentic-wallet' and metadata['Version'] == version
-          with tarfile.open(Path('dist') / f'agentic_wallet-{version}.tar.gz') as archive:
-              raw = archive.extractfile(f'agentic_wallet-{version}/PKG-INFO').read().decode()
-              metadata = Parser().parsestr(raw)
-              assert metadata['Name'] == 'agentic-wallet' and metadata['Version'] == version
-          PY
-      - name: Publish verified distributions with OIDC
-        uses: pypa/gh-action-pypi-publish@release/v1
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/promote_wallet.py pre
+      - name: Upload only absent distributions with OIDC
+        if: steps.recheck.outputs.state == 'absent'
+        uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33
         with:
           packages-dir: dist
+      - name: Verify published hashes and downloaded bytes
+        run: python3 scripts/promote_wallet.py post
