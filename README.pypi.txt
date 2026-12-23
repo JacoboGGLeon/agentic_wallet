@@ -17,7 +17,7 @@
 
 Open a saved receipt after a restart, follow the stock check and find the one-peso mistake before the next shift.
 
-[Install](#installation) · [Build the example](#from-zero-to-hero) · [Storage](#two-storage-patterns) · [Tutorials](#tutorials) · [API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md) · [CLI](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md#cli) · [Skill](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/skills/agentic-wallet/SKILL.md)
+[Install](#installation) · [Build the example](#from-zero-to-hero) · [Storage](#two-storage-patterns) · [Tutorials](#tutorials) · [API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md) · [CLI](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md#cli) · [Skill](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/skills/agentic-wallet/SKILL.md) · [Download ChatGPT/Codex Skill (.zip)](https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/downloads/agentic-wallet-skill-1.5.0.zip)
 
 ## Installation
 
@@ -308,6 +308,8 @@ agentic-wallet monitor --port 8767
 Stop the server with Ctrl+C. From a notebook, use `monitor = reader.monitor()` and call `monitor.stop()` when finished. A remote proxy may require a base URL.
 
 ## CLI and authoring Skill
+
+**[Download the Agentic Wallet 1.5.0 Skill for ChatGPT or Codex (.zip)](https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/downloads/agentic-wallet-skill-1.5.0.zip)**
 
 Systems Doctor reports SDK dependencies and provider configuration offline by default. Wallet Doctor resolves storage identity and prints JSON without enabling capture. S3 diagnostics may call AWS. The legacy `Destino S3` key can also contain a local file URI.
 
