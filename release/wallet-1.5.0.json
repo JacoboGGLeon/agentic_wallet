@@ -1,0 +1,38 @@
+{
+  "artifacts": {
+    "agentic-wallet-skill-1.5.0": {
+      "files": {
+        "agentic-wallet-skill-1.5.0.zip": "0494980b27b3e6fffec81cff36febb150a438c7874fd7a437f06471e386a7b9f"
+      },
+      "id": 17609329338,
+      "sha256": "e83f2cd4aa1224658ade2fe1bbfd4a9d9479f4e1e6bfcba587871d38ea9b2521"
+    },
+    "packages-ubuntu-latest-3.11": {
+      "files": {
+        "agentic_wallet-1.5.0-py3-none-any.whl": "f325b4883ef9d24bf064ca9ee5ed3596e9b97e6ea691af98cd5b69d7a13142f5",
+        "agentic_wallet-1.5.0.tar.gz": "54b36718326f706a27fd5fa91c6e75bc363994f86e9c9400bd285172006ab2df"
+      },
+      "id": 17608278834,
+      "sha256": "4e7459d522574b957a9781d14ebe2fcd1bfa770b552ce428425de8382bade3b8"
+    },
+    "paired-sdk-candidate": {
+      "files": {
+        "agentic_systems-2.2.0-py3-none-any.whl": "cea4c06737e5035c396f707308b29727e7760af3117d763a517299c87c878a26"
+      },
+      "id": 17608334399,
+      "sha256": "071fb56ced80c75ac969a329cf65610cbb3b1da3882d3b21fb69024ce751b9a1"
+    },
+    "wallet-mutation-results": {
+      "files": {
+        "summary.json": "a57c7333fef10c47b73330e345014a114eb9533dca6b8572bce43d33d716eb52"
+      },
+      "id": 17609713253,
+      "sha256": "6a6e184d667593c44f9ec6d3b07df67a7d3637de2272660e98fef08763bf2eda"
+    }
+  },
+  "commit": "304419ad2a27a6503440194b48c49d9ac8fc9e67",
+  "mutation_run": 51205772625,
+  "project": "agentic-wallet",
+  "quality_run": 51205772728,
+  "version": "1.5.0"
+}
