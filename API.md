@@ -1,8 +1,12 @@
 # API pública — agentic-wallet 1.5.0
 
-La API de 1.3.0 se conserva. Las entradas `configure`, `activate`, `open` y
-`capture` aceptan ahora `path=` como alternativa excluyente a `s3=`. `session=`
-configura solo el acceso S3; no es la sesión del proveedor de inferencia.
+[Inicio](README.md) · [Identidad y almacenamiento](PORTABILITY.md) · [Pruebas](TESTING.md)
+
+En la [investigación de discrepancias](INVOICE_AUDIT.md), recupera el Environment con `reader.execution(execution_id).result()`. Su método `lineage().to_dict()` permite identificar cada llamada a la Tool. La lectura funciona sin reactivar la captura ni consumir solicitudes.
+
+Con la pareja candidata actual, `precio.run(datos, context=menu)` y `await precio.arun(datos, context=menu)` aceptan `menu = toolkit.Context({"precio": 18})`. Wallet registra una sola raíz por llamada directa. La huella y las fuentes del contexto se recuperan en `execution.result().meta["context"]`. No incluyas secretos en los datos ni en las fuentes.
+
+Usa `path=` o `s3=` para elegir un destino en `configure`, `activate`, `open` y `capture`. En las operaciones con sesión, `session=` configura el acceso a S3. La inferencia se configura en el actor.
 
 `budget.protect(provider=..., endpoint=None)` añade un contexto de protección
 de solicitudes para `openai-runtime`, `ollama-runtime`, `vllm-runtime` y `bedrock-runtime`
@@ -20,9 +24,9 @@ configuración son keyword-only. No se requieren imports de submódulos.
 
 ```python
 import boto3
-import agentic_wallet
+import agentic_wallet as walletkit
 
-wallet = agentic_wallet.activate()  # destino S3 ya configurado en ADA
+wallet = walletkit.activate()  # destino S3 ya configurado en ADA
 session = boto3.Session(region_name="us-east-1")
 budget = wallet.budget(
     name="recepciones-cuatro-soluciones-v1", limit=30, session=session,
@@ -32,9 +36,35 @@ budget.check_available()
 budget.status()
 ```
 
+## Captura por destino
+
+Con Systems 2.2.0 se registran también Tool.run y Tool.arun independientes. Las operaciones anidadas pertenecen a su raíz. En 2.1.10 y 2.1.11 se conserva el alcance anterior.
+
+```python
+import agentic_wallet as walletkit
+
+personal = walletkit.Wallet(path="./personal")
+research = walletkit.Wallet(path="./research")
+personal.activate()
+try:
+    with research:
+        result = system.run(inputs)
+    assert research.execution(result.execution_id).evidence() == result.evidence()
+finally:
+    personal.deactivate()
+```
+
+El ejemplo presupone un System y entradas definidos. Construir un objeto resuelve destino e identidad, sin activar captura. Usa un solo destino global. Al salir de un bloque se restaura el anterior incluso ante errores. Cada tarea hereda el contexto al crearse. En un hilo nuevo usa un bloque explícito o propaga el contexto. Una ejecución iniciada mantiene su destino hasta finalizar. Los lectores de `walletkit.open()` rechazan la activación.
+
+## Presupuesto y recuperación
+
+`with budget:` protege en el proceso las rutas predeterminadas de los cuatro proveedores. Una reserva cubre un intento incluso con protección anidada del mismo presupuesto. Para destinos personalizados, anida `with budget.protect(provider=..., endpoint=...):`. El modo global rechaza POST de HTTPX sin cobertura y peticiones de modelos Bedrock no cubiertas. Esto incluye POST de HTTPX ajenos al modelo. Otros transportes y procesos quedan fuera. Mantén el contexto hasta que terminen los trabajadores.
+
+`wallet.latest(name=None, status=None)` devuelve la última raíz según el orden de history o `None`. `execution.result()` reconstruye el RunResult únicamente si su evidencia se conserva al exportar. Ante `CaptureError`, consulta `execution.evidence()` sin repetir la ejecución. No hay escritura ni inferencia al reconstruir.
+
 ## CLI
 
-Instala los dos wheels [según la guía](README.md#install-the-candidate).
+[Instala la pareja compatible](README.md#installation) desde el índice, archivos locales o el repositorio.
 Puedes sustituir `agentic-wallet` por `python -m agentic_wallet.cli`.
 
 | Comando | Comportamiento |
@@ -55,10 +85,10 @@ las rutas y la identidad. Ningún comando realiza inferencia.
 
 | Operación | Devuelve | Efecto |
 |---|---|---|
-| `agentic_wallet.configure(path=..., timezone=...)` o `configure(s3=..., timezone=...)` | `Path` | Guarda solo destino y zona |
-| `agentic_wallet.activate(...)` | `Wallet` | Habilita captura en el proceso |
-| `agentic_wallet.open(...)` | `Wallet` | Solo lectura; no activa captura |
-| `agentic_wallet.capture(...)` | contexto de `Wallet` | Captura dentro del bloque |
+| `walletkit.configure(path=..., timezone=...)` o `configure(s3=..., timezone=...)` | `Path` | Guarda solo destino y zona |
+| `walletkit.activate(...)` | `Wallet` | Habilita captura en el proceso |
+| `walletkit.open(...)` | `Wallet` | Solo lectura; no activa captura |
+| `walletkit.capture(...)` | contexto de `Wallet` | Captura dentro del bloque |
 | `wallet.history(...)` | `History` | Consulta raíces únicas |
 | `wallet.execution(execution_id)` | `Execution` | Consulta raíz o participante |
 | `wallet.record(kind=..., payload=..., source_ref=None)` | `RecordReceipt` | Guarda un registro explícito en la wallet de escritura |

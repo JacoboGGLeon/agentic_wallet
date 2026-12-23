@@ -24,7 +24,7 @@ This is a Codex/ChatGPT instruction skill, separate from a runtime
 
 ## Pair with the Systems skill
 
-Use a clean project and the two candidate wheels. Install the Systems authoring
+Use a clean project and the two matching wheels. Install the Systems authoring
 skill with `agentic-systems skill install` and extract this skill alongside it
 under `.agents/skills/agentic-wallet`. Avoid overwriting an existing directory.
 Check the environment with `agentic-systems doctor`. Use `agentic-wallet doctor`
@@ -36,7 +36,7 @@ Run the following Python blocks in separate processes from the same directory.
 
 ```python
 import agentic_systems as toolkit
-import agentic_wallet as aw
+import agentic_wallet as walletkit
 
 @toolkit.tool
 def double(value: int) -> dict:
@@ -45,16 +45,16 @@ def double(value: int) -> dict:
 
 actor = toolkit.Agent("counter", runtime=toolkit.runtime(provider="python-runtime"),
                       skills=(toolkit.skill(name="math", tools=(double,)),))
-with aw.capture(path="./skill-check") as wallet:
+with walletkit.capture(path="./skill-check") as wallet:
     result = actor.run({"value": 3})
     assert result.ok and result.data["value"] == 6
     assert wallet.execution(result.execution_id).evidence() == result.evidence()
 ```
 
 ```python
-import agentic_wallet as aw
+import agentic_wallet as walletkit
 
-reader = aw.open(path="./skill-check")
+reader = walletkit.open(path="./skill-check")
 history = reader.history()
 assert history.total == 1
 assert reader.execution(history[0].id).evidence()["data"]["value"] == 6
@@ -76,9 +76,9 @@ For local files without AWS, use path= instead of s3=. These are mutually
 exclusive. session= on activate/open/capture configures S3, not inference.
 
 ```python
-import agentic_wallet
+import agentic_wallet as walletkit
 
-wallet = agentic_wallet.activate(s3=S3_URI)
+wallet = walletkit.activate(s3=S3_URI)
 try:
     result = system.run(input_data)
     assert result.ok
@@ -87,6 +87,8 @@ try:
 finally:
     wallet.deactivate()
 ```
+
+With Systems 2.2.0, direct Tool.run and Tool.arun also create roots. Nested Tools stay in the parent evidence. Use `with walletkit.Wallet(path="./research"):` for a temporary scope.
 
 `activate` enables process capture for Agent/System/Environment/Eval sync and
 async runs, compiled run/arun and compiled resume/aresume. `capture(...)` bounds capture to a context manager. `open(...)` is read-only
@@ -119,6 +121,13 @@ needed for UI validation; verify its returned proxy URL in the intended Studio
 environment, then stop test monitors. Simulated proxy tests do not certify live
 Studio browser access. Consult [API notes](references/api-notes.md) for budgets
 and error boundaries.
+
+## Recover lineage
+
+Use `reader = walletkit.open(path="./my-wallet")` for an existing local
+destination. Inspect `reader.execution(execution_id).result().lineage().to_dict()`
+to follow Tool calls across Environment steps. For incomplete or incompatible
+results, inspect the saved evidence directly. Never rerun a model for readback.
 
 ## Validate and deliver
 

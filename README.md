@@ -1,198 +1,367 @@
-<p align="center"><img src="https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/Agentic_Systems_Wallet_1.4.2/library/agentic_wallet/assets/agentic-systems-wallet.png" alt="Agentic Wallet" width="320"></p>
-
 # Agentic Wallet
 
-**Your agent runs should outlive your notebook kernel.**
+<p align="center">
+  <img src="https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/Agentic_Systems_Wallet_1.4.2/library/agentic_wallet/assets/agentic-systems-wallet.png" alt="Agentic Wallet" width="360">
+</p>
 
-Agentic Wallet keeps the inputs, results, errors and execution evidence from Agentic Systems in local files or S3. Come back from another kernel, find a run by its ID, and inspect what actually happened. Add a persistent request budget before making model calls, so retries and failed attempts count too.
+<p align="center">
+  <a href="https://pypi.org/project/agentic-wallet/"><img src="https://img.shields.io/pypi/v/agentic-wallet" alt="Latest version on PyPI"></a>
+  <a href="https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md"><img src="https://img.shields.io/badge/Python-3.11%20%E2%80%93%203.14-blue" alt="Python 3.11 through 3.14"></a>
+  <a href="https://github.com/JacoboGGLeon/agentic_wallet/actions/workflows/ci.yml"><img src="https://github.com/JacoboGGLeon/agentic_wallet/actions/workflows/ci.yml/badge.svg?branch=main" alt="Quality on main"></a>
+  <a href="https://github.com/JacoboGGLeon/agentic_wallet/actions/workflows/mutation.yml"><img src="https://github.com/JacoboGGLeon/agentic_wallet/actions/workflows/mutation.yml/badge.svg?branch=main" alt="Mutation tests on main"></a>
+</p>
 
-[Public API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md) · [Storage and request budgets](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md)
+**Keep an execution record after Python exits and put a persistent limit on model requests.** Agentic Wallet captures runs from [Agentic Systems](https://github.com/JacoboGGLeon/agentic_systems) in a local directory or Amazon S3. Look up a run by ID, inspect its nested evidence and account for retries across sessions.
 
-Wallet **1.5.0** targets Systems **2.2.0** on Python 3.11+. The adapter also supports 2.1.10 and 2.1.11. Use local storage without AWS credentials or connect to S3 through an authorized session. Inference credentials are independent of storage.
+**Yesterday the bakery took three orders. Only one reached the baker.**
 
-## Install the candidate
+Open a saved receipt after a restart, follow the stock check and find the one-peso mistake before the next shift.
 
-Place both verified wheels in the current directory. These instructions work before publication.
+[Install](#installation) · [Build the example](#from-zero-to-hero) · [Storage](#two-storage-patterns) · [Tutorials](#tutorials) · [API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md) · [CLI](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md#cli) · [Skill](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/skills/agentic-wallet/SKILL.md)
+
+## Installation
+
+This guide covers **Wallet 1.5.0 with Systems 2.2.0**. Use a clean Python 3.11–3.14 environment. The adapter also supports Systems 2.1.10 and 2.1.11. Wallet 1.4.1 users should keep their older SDK until they can upgrade both packages together.
+
+When your [index](https://pypi.org/project/agentic-wallet/) lists both versions, install the Python API with the first command or include the dashboard with the second.
+
+```bash
+python -m pip install "agentic-systems==2.2.0" "agentic-wallet==1.5.0"
+python -m pip install "agentic-systems==2.2.0" "agentic-wallet[monitor]==1.5.0"
+```
+
+With verified local files, run the following from their directory. Omit `[monitor]` for the API alone.
 
 ```bash
 python -m pip install ./agentic_systems-2.2.0-py3-none-any.whl "./agentic_wallet-1.5.0-py3-none-any.whl[monitor]"
 ```
 
-Omit `[monitor]` if you only need the Python API. In Jupyter, use `%pip` in the intended kernel and restart it after upgrading.
-
-## Check the installation
-
-Run both diagnostics in the environment that contains the wheels. For a local
-first run, use a clean configuration without an S3 override. The configure
-command saves a new default destination in your user configuration. Set
-`AGENTIC_WALLET_CONFIG` to a separate file before trying this if you already
-have a destination.
+From a Wallet checkout, install the matching SDK first, then run `python -m pip install .` at the repository root. In Jupyter, use `%pip` in the active kernel and restart after upgrading.
 
 ```bash
 python -m pip check
+agentic-systems version
 agentic-systems doctor --text
-agentic-wallet configure --path ./my-wallet --timezone UTC
-agentic-wallet doctor
 ```
 
-Systems reports provider configuration offline by default. Wallet resolves
-the storage identity and prints JSON without enabling capture. An S3 destination
-may require AWS identity calls. Neither default diagnostic requests inference.
-The legacy JSON key `Destino S3` also holds local file URIs. See the
-[CLI reference](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md#cli).
+## Activate once
 
-## Capture a real workflow
-
-This example runs entirely in Python. It defines a Tool, puts it in a System, and captures the result without calling a model or AWS.
+For an existing Systems application, start capture before the first run.
 
 ```python
-from pydantic import BaseModel
-import agentic_systems as toolkit
-import agentic_wallet
+import agentic_wallet as walletkit
 
-class Order(BaseModel):
-    quantity: int
-    unit_price_cents: int
-    total_cents: int = 0
+wallet = walletkit.activate(path="./my-wallet")
+```
+
+With a configured destination, use `walletkit.activate()` instead. An explicit path or S3 URI takes priority. Otherwise Wallet checks S3 (environment then configuration), then local storage in the same order, then the legacy S3 setting. A missing destination or an invalid selected destination stops activation. Keep running your Agents, Systems, Environments and Evals as usual. With Systems 2.2.0, direct Tool.run and Tool.arun calls are captured too. Tools inside an Agent or Eval stay in the parent evidence. Use `wallet.history().show()` to inspect records and `wallet.deactivate()` to stop admitting new runs. Existing runs keep their recorder.
+
+One process has one global destination. For a different destination inside a block, use `with walletkit.capture(path="./research") as research:`. The previous destination resumes on exit. Use `walletkit.open(...)` to read without activating capture.
+
+To reuse destinations, construct handles without activating them. For example, `research = walletkit.Wallet(path="./research")` and `personal = walletkit.Wallet(path="./personal")` can coexist. Use `with research:` for a block or `personal.activate()` for the process. Stop any other global capture first.
+
+## Why Agentic Wallet
+
+A printed answer disappears with the kernel. A saved execution lets you trace the answer back to the inputs, Tool calls, nested participants and errors. A request budget answers a separate question. How many more attempts can a worker make under the same limit?
+
+```mermaid
+flowchart LR
+    accTitle: Wallet captures runs locally or on S3 and reopens the evidence by ID
+    R[Run] --> W[Wallet]
+    W --> L[Local]
+    W --> S[S3]
+    L --> I[Execution ID]
+    S --> I
+    I --> E[Lineage]
+```
+
+## Two storage patterns
+
+| Question | Local directory | S3 prefix |
+| --- | --- | --- |
+| What do I supply? | An explicit path on a filesystem with locking and atomic rename. | An authorized prefix and a storage identity with the required access. |
+| What identifies the records? | The storage location and local identity, including the machine. | The resolved identity and applicable Studio scope within the prefix. |
+| How do I read them again? | Open the same absolute path under the same identity. | Reconnect to the same scope with a valid session. |
+| Where should I start? | Offline development and tests. | Authorized AWS workloads and cross-kernel inspection. |
+
+Choose one of `path=` and `s3=`. A boto3 session resolves AWS credentials and region. Wallet uses `session=` for S3 storage. Systems uses a Bedrock runtime session for inference with IAM. Passing a session to `wallet.budget(...)` attaches protection to Bedrock clients created afterwards with that session. These roles can use separate credentials. Deactivating capture leaves the budget binding intact. A provider API key does not grant access to the bucket. Different principals can see different histories under one prefix.
+
+## What you can build
+
+| Goal | Start with | Inspect |
+| --- | --- | --- |
+| Record a short workflow | `capture(...)` | Both successful and failed runs |
+| Reopen a notebook result | `open(...)` | Evidence for an execution ID |
+| Review a series of runs | `history()` and `usage()` | Root executions and aggregated consumption |
+| Limit model requests | `budget(...)` and `protect(...)` | Used and remaining attempts |
+| Explore results visually | Optional monitor | History, usage and individual executions |
+
+## From zero to hero
+
+### The first receipt of the day
+
+The owner lays a handwritten ticket on the counter. Four conchas, 73 pesos. Yesterday's cashier remembers charging 72. Python has restarted. Can you see what the bakery actually calculated?
+
+If you saved the shift in [Agentic Systems](https://github.com/JacoboGGLeon/agentic_systems#from-zero-to-hero), keep `receipt.txt` and `my-wallet` in place. **Go straight to the reader below.** The ID on the receipt selects the first order even if more have come in since.
+
+<details>
+<summary>Starting here? Create the three orders once, offline.</summary>
+
+In a fresh directory with the paired packages, save the following as `bakery.py` and run `python bakery.py`. Each example starts with eight conchas priced at 18 pesos. The capture block keeps all three decisions. Close Python after you see `3 orders saved`.
+
+```python
+import agentic_systems as toolkit
 
 @toolkit.tool
-def price_order(quantity: int, unit_price_cents: int) -> dict:
-    """Price an order using integer cents."""
-    if quantity <= 0 or unit_price_cents < 0:
-        raise ValueError("Positive quantity and nonnegative price required")
-    return {"total_cents": quantity * unit_price_cents}
+def prepare(quantity: int) -> dict:
+    """Record a prepared order."""
+    return {"quantity": quantity, "status": "ready"}
 
-graph = toolkit.Graph(Order)
-graph.add_node("price", price_order)
-graph.add_edge(toolkit.START, "price")
-graph.add_edge("price", toolkit.END)
-system = toolkit.System("order_pricing", graph=graph)
+from pydantic import BaseModel
 
-with agentic_wallet.capture(path="./my-wallet") as wallet:
-    result = system.run({"quantity": 3, "unit_price_cents": 250})
-    assert result.ok and result.data["total_cents"] == 750
-    print(result.execution_id)
+class Order(BaseModel):
+    quantity: int | None = None
+    status: str = "new"
+    total: int = 0
 
-    failed = system.run({"quantity": 0, "unit_price_cents": 250})
-    assert not failed.ok  # The rejected order is part of the history too.
+@toolkit.tool(input_schema=Order)
+def check(order: Order, *, context: toolkit.Context) -> dict:
+    """Check availability before promising an order."""
+    n = order.quantity
+    if n is None or n <= 0:
+        return {"status": "ask"}
+    if n > context.data["stock"]:
+        return {"status": "ask owner"}
+    return {"status": "confirmed", "total": n * context.data["price"]}
 
-wallet.history().show()
-wallet.usage().show()
-assert wallet.execution(failed.execution_id).evidence() == failed.evidence()
+morning = toolkit.Context({"price": 18, "stock": 8})
+
+inventory = toolkit.Graph(Order)
+inventory.add_node("check", check)
+inventory.add_edge(toolkit.START, "check")
+inventory.add_edge("check", toolkit.END)
+stock = toolkit.Agent("Inventory", graph=inventory,
+                      skills=(toolkit.skill(name="availability", tools=(check,)),))
+
+flow = toolkit.Graph(Order)
+flow.add_node("inventory", stock)
+flow.add_node("prepare", prepare)
+flow.add_edge(toolkit.START, "inventory")
+flow.add_conditional_edges("inventory",
+    lambda order: "prepare" if order.status == "confirmed" else toolkit.END,
+    ["prepare", toolkit.END])
+flow.add_edge("prepare", toolkit.END)
+bakery = toolkit.System("bakery", graph=flow, context=morning)
+
+def save_shift():
+    from pathlib import Path
+    import agentic_wallet as walletkit
+
+    with walletkit.capture(path="./my-wallet") as wallet:
+        for n in (4, None, 12):
+            order = bakery.run({"quantity": n})
+            if n == 4:
+                Path("receipt.txt").write_text(order.execution_id, encoding="utf-8")
+        print(wallet.history().total, "orders saved")
+
+save_shift()
 ```
 
-Capture includes Agent, System, Environment and Eval runs, including direct compiled executions and nested participants. History counts unique roots; nested work remains available in the evidence.
+</details>
 
-## Open the same run from another kernel
+### Open yesterday's order
 
-Copy the printed execution ID. In a fresh kernel or Python process, use the same absolute storage location and OS identity:
+Save this as `review.py` and run `python review.py` in the same directory under the same storage identity. You only need the receipt, Wallet and the installed SDK. The bakery code can stay closed.
 
 ```python
-import agentic_wallet
+from pathlib import Path
+import agentic_wallet as walletkit
 
-reader = agentic_wallet.open(path="/absolute/path/to/my-wallet")
-saved = reader.execution("PASTE_THE_PRINTED_EXECUTION_ID")
-evidence = saved.evidence()
-saved.show()
+reader = walletkit.open(path="./my-wallet")
+receipt = Path("receipt.txt").read_text(encoding="utf-8")
+execution = reader.execution(receipt)
+order = execution.result()
+print(order.data["quantity"], "conchas /", order.data["total"], "MXN")
 ```
 
-`open()` reads existing records without enabling capture. Reading evidence does not replay the System or make model calls. This recovers recorded results; resuming a live graph after a process restart is a separate concern.
+```text
+4 conchas / 72 MXN
+```
 
-For S3, replace `path=` in both kernels with your own authorized destination:
+The handwritten total is off by one peso. The record tells you what the system calculated. To confirm what changed hands, you'd still need the till.
+
+### Did the baker make twelve more?
+
+The owner remembers another customer asking for twelve. There were only eight on the shelf. Append this to `review.py`. In the fresh example, the last order is the request for twelve.
 
 ```python
-import os
-import boto3
-import agentic_wallet
+def show_route(result):
+    calls = [s["title"] for s in result.lineage().to_dict()["steps"]
+             if s["kind"] == "tool"]
+    print(result.data["status"], "/", " -> ".join(calls))
 
-storage_session = boto3.Session()
-reader = agentic_wallet.open(
-    s3=os.environ["AGENTIC_WALLET_S3"], session=storage_session,
-)
-reader.history().show()
+show_route(order)
+show_route(reader.latest().result())
 ```
 
-Use the same `s3=` and `session=` arguments with `capture()` to record there. Wallet resolves the storage scope from your AWS identity and Studio metadata. Personal Spaces do not need an employee identifier. IAM permissions still govern who can read and write the prefix.
+```text
+ready / check -> prepare
+ask owner / check
+```
 
-## Put a persistent limit around model calls
+The second route ends at Inventory. Nobody recorded a preparation for twelve. One customer never said how many they wanted. You'll find that request between the other two in the history.
 
-A budget counts **request attempts**, including failures and SDK retries. It is not a dollar estimate. Reopening the same budget with the same name, limit and storage scope preserves its reservations; restarting the kernel does not replenish it.
+```mermaid
+flowchart TD
+    accTitle: Three saved decisions and only one preparation
+    W[Wallet history] --> A[Four conchas]
+    W --> B[No quantity]
+    W --> C[Twelve conchas]
+    A --> D[Prepared for 72 pesos]
+    B --> E[Ask how many]
+    C --> F[Ask the owner]
+```
 
-Use `budget.protect(provider="vllm-runtime", endpoint=base_url)` with the same OpenAI-compatible URL as your runtime (default `http://127.0.0.1:8000/v1`). The guard covers supported HTTPX and botocore calls in the current process. Direct HTTP calls such as Doctor probes are outside its scope. Keep separate budget names for each endpoint.
+### What did the shift cost?
 
-The example below makes a real Ollama call when you run it. Start your local Ollama server, set `OLLAMA_MODEL` to a model you have pulled, and choose the request limit before executing. It reuses the `price_order` Tool defined above.
+Append the last two lines and run `review.py` again.
 
-Ollama uses the optional OpenAI-compatible client. Install it first:
+```python
+usage = reader.usage().to_dict()
+print(usage["execution_count"], "orders /", usage["model_requests"], "model calls")
+```
+
+```text
+3 orders / 0 model calls
+```
+
+All three orders used quantities supplied directly to Python. Reading the records leaves the totals unchanged.
+
+**What changes when the cashier understands natural language?** In the original bakery notebook, Wallet 1.4.1 captured 12 root executions with Systems 2.1.11 in personal SageMaker Studio. They included four structured orders, five requests to Amazon Nova Pro, one Environment and two Evals. One Eval deliberately expected 73 pesos and failed. Reopening the first text order in a new process still showed 72 pesos.
+
+| Recorded in that run | Result |
+| --- | ---: |
+| Model requests before and after readback | 5 → 5 |
+| Input tokens | 783 |
+| Output tokens | 75 |
+| Total tokens | 858 |
+
+### Give tomorrow's cashier a limit
+
+Five people asked for bread in their own words. The owner wants to allow five model attempts next shift, including retries. Run this block separately. It checks capacity without spending a slot.
+
+```python
+import agentic_wallet as walletkit
+
+with walletkit.capture(path="./my-wallet") as wallet:
+    budget = wallet.budget(name="morning-shift", limit=5)
+    budget.check_available()
+    print("Attempts remaining:", budget.remaining())
+```
+
+```text
+Attempts remaining: 5
+```
+
+Reuse the same budget name to keep the counter across restarts. A retry after a failed request spends a second slot. A request limit does not cap dollars or tokens.
+
+```mermaid
+flowchart LR
+    accTitle: A failed request and a retry spend two slots and readback leaves three
+    A[5 left] -->|Failure| B[4 left]
+    B -->|Retry| C[3 left]
+    C -->|Read receipt| D[3 left]
+```
+
+[Open the monitor](#inspect-runs-in-the-monitor) to explore the shift. For a batch with a stop rule and a rejected correction, try the [advanced invoice investigation](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/INVOICE_AUDIT.md).
+
+## Runtime and providers
+
+The following helper defines a guarded operation. Calling it with a model-backed actor can spend real requests. Configure the actor separately, agree on the budget first and keep protection active until the workers finish.
+
+```python
+def run_with_limit(wallet, actor, prompt):
+    limit = wallet.budget(name="morning-shift", limit=5)
+    with limit:
+        return actor.run(prompt)
+```
+
+The context covers the four default routes below across the **whole process**, including worker threads. It rejects unmatched HTTPX POSTs, including unrelated uploads, and unsupported Bedrock model POSTs. For a custom endpoint, nest `with limit.protect(provider=provider, endpoint=endpoint):` inside the limit block. Use `protect` alone for the original route-specific behavior. Other HTTP libraries, direct Doctor probes and separate processes are outside this guard.
+
+| Actor provider | Guard configuration |
+| --- | --- |
+| `openai-runtime` | Default base `https://api.openai.com/v1`. Declare other endpoints explicitly. |
+| `bedrock-runtime` | Use the matching Bedrock route with IAM or API key authentication on the actor. |
+| `ollama-runtime` | Default `http://127.0.0.1:11434`. Declare cloud and other endpoints explicitly. |
+| `vllm-runtime` | Default `http://127.0.0.1:8000/v1`. Match the API path for custom endpoints. |
+
+A caller timeout can leave a worker running. Keep its protection in place. Review [provider scope and transport rules](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md) before using custom clients or parallel workers.
+
+## Integrations
+
+### Capture and recover on S3
+
+Define these functions in a notebook with an approved storage session. They only contact AWS when called. Supply a dedicated prefix and a deterministic System. Use the same storage scope for reading in a second kernel.
+
+```python
+import agentic_wallet as walletkit
+
+def save_order(system, order, prefix, storage_session):
+    with walletkit.capture(s3=prefix, session=storage_session) as wallet:
+        result = system.run(order)
+        assert wallet.execution(result.execution_id).evidence() == result.evidence()
+        return result.execution_id
+
+def read_order(prefix, storage_session, execution_id):
+    reader = walletkit.open(s3=prefix, session=storage_session)
+    return reader.execution(execution_id).evidence()
+```
+
+For an exchange across identities, [export and verify selected evidence](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md). Sharing a file does not merge counters or grant IAM permissions. Evidence can contain business inputs, model outputs and errors. Review what you store or share. Wallet does not automatically redact or sign records.
+
+### Inspect runs in the monitor
+
+The optional Streamlit dashboard reads the configured store. Start it from the same directory as the example. The configuration command persists a default destination. Use a separate `AGENTIC_WALLET_CONFIG` file for this exercise and remove any S3 override from the test environment.
 
 ```bash
-python -m pip install "./agentic_systems-2.2.0-py3-none-any.whl[openai]"
+agentic-wallet configure --path ./my-wallet --timezone UTC
+agentic-wallet doctor
+agentic-wallet monitor --port 8767
 ```
 
-```python
-import os
+Stop the server with Ctrl+C. From a notebook, use `monitor = reader.monitor()` and call `monitor.stop()` when finished. A remote proxy may require a base URL.
 
-endpoint = "http://127.0.0.1:11434/v1"
-runtime = toolkit.runtime(
-    provider="ollama-runtime", model=os.environ["OLLAMA_MODEL"],
-    endpoint=endpoint, max_turns=1, max_tool_calls=1,
-    max_tokens=256, max_retries=0,
-)
-actor = toolkit.Agent(
-    "order_assistant", runtime=runtime,
-    framework=toolkit.framework("native"),
-    skills=(toolkit.skill(name="pricing", tools=(price_order,)),),
-    instructions="Use price_order for the requested quantity and price in cents.",
-)
+## CLI and authoring Skill
 
-with agentic_wallet.capture(path="./my-wallet") as wallet:
-    budget = wallet.budget(name="local-pricing-v1", limit=10)
-    with budget.protect(provider="ollama-runtime", endpoint=endpoint):
-        answer = actor.run("Price 3 items at 250 cents each.")
-    budget.status().show()
-```
+Systems Doctor reports SDK dependencies and provider configuration offline by default. Wallet Doctor resolves storage identity and prints JSON without enabling capture. S3 diagnostics may call AWS. The legacy `Destino S3` key can also contain a local file URI.
 
-The same guard supports `bedrock-runtime` with IAM or an API key, and `openai-runtime` with an API key. Configure the actor's runtime and credentials separately. Keep the guard open until workers finish; a caller timeout does not kill a worker. See [provider and storage recipes](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md) and the [budget contract](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md).
+Copy the complete [Wallet authoring Skill](https://github.com/JacoboGGLeon/agentic_wallet/tree/main/skills/agentic-wallet) into a fresh project’s `.agents/skills/` directory. Pair it with the Systems Skill exported from your matching SDK. Installing the wheel alone does not register a Skill with an assistant.
 
-## Inspect runs in the monitor
+## Tutorials
 
-The optional monitor is a read-only Streamlit dashboard for history, usage and execution details. It uses the same wallet records and does not perform inference.
+1. [Build a System](https://github.com/JacoboGGLeon/agentic_systems/blob/main/docs/ONBOARDING_FIRST_RUN.md) with a graph and a runtime.
+2. [Explore the receiving notebook](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/examples/Recepciones_Cuatro_Soluciones_Agentic_Wallet.ipynb) to compare four approaches.
+3. [Choose storage and a provider guard](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md) before enabling any live workload.
 
-Run `agentic-wallet monitor --port 8767` for the configured destination and
-stop it with Ctrl+C. Alternatively, use the open reader in your notebook.
+## Documentation
 
-```python
-monitor = reader.monitor()  # Open the returned link in Jupyter or Studio.
-# When finished:
-monitor.stop()
-```
+[API and CLI](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md) · [Storage and budgets](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md) · [Changes in 1.5.0](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/CHANGELOG.md) · [Testing](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/TESTING.md)
 
-The packaged original logo is also included in the authoring skill ZIP. The monitor and the Python API are part of the same distribution.
+## Quality gate
 
-## Build with ChatGPT or Codex
+[CI runs](https://github.com/JacoboGGLeon/agentic_wallet/actions/workflows/ci.yml) cover Windows and Linux, notebook execution and browser checks. Synthetic AWS and provider tests exercise the adapter. Confirm access separately for each real deployment.
 
-Copy the complete `skills/agentic-wallet` directory from the Wallet 1.5.0 checkout into a project’s `.agents/skills/`. Installing the Python package alone does not install the assistant skill.
+## Design principles
 
-Pair it with the Systems 2.2.0 skill. Ask the assistant to build an order workflow, capture it locally and verify readback from a fresh kernel.
+- Record failed executions alongside successful runs.
+- Reopen a store for reading without enabling capture.
+- Count attempts across sessions and inspect the remaining allowance.
+- Keep inference credentials separate from storage access.
 
-## Previous release validation
+## Contact
 
-The published **Wallet 1.4.1 + Systems 2.1.11** pair passed the focused user-run ADA
-validation with Bedrock IAM, real S3 capture and an existing persistent budget.
-Another kernel verified **22 new executions and 26 historical failed/incomplete
-anchors**, with the history and counters unchanged. The parent moved **20 → 24/40**
-and the release sublimit used **4/4**; both older diagnostic caps stayed **2/2**.
-Readback made zero model calls and zero S3 writes.
+[Report a reproducible issue](https://github.com/JacoboGGLeon/agentic_wallet/issues) · [Project repository](https://github.com/JacoboGGLeon/agentic_wallet) · [Author](https://www.linkedin.com/in/jacoboggleon/)
 
-Local Ollama, OpenAI API key and personal-Space IAM also passed the focused
-Tool/judge and recovery matrix. With a refreshed Bedrock API key, authentication,
-capture and recovery passed; its full Tool/judge matrix was not repeated.
-Enterprise monitor browser/proxy access remains separate. Read the [ADA record and
-remaining scope](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/VALIDATION_ADA_2026-12-17.md).
+## Historical ADA validation
 
-## What this release changes
-
-Wallet 1.5.0 adds Systems 2.2.0 and support for vLLM request budgets. Storage scopes, existing evidence and budget names remain compatible.
-
-Earlier candidate checks retained a positive judge response that failed strict parsing because it used Markdown fences. That execution remains failed. The later published-wheel ADA run passed the focused checks below; the [validation record](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/VALIDATION_ADA_2026-12-17.md) preserves both outcomes.
-
-Evidence may include business inputs and model outputs. Choose storage with appropriate access controls. Wallet does not automatically redact or sign records. The original directory name `Agentic_Systems_Wallet_1.4.2` is independent of the Python package version.
+The [dated report](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/VALIDATION_ADA_2026-12-17.md) covers Wallet 1.4.1 with Systems 2.1.11. Earlier failed cases remain in that record. A later pair needs its own corporate validation.

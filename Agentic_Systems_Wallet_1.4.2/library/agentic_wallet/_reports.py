@@ -256,6 +256,21 @@ class Execution(Report):
     def evidence(self):
         return deepcopy(self._evidence)
 
+    def result(self):
+        """Rehydrate a lossless SDK result without executing or changing the record."""
+        from agentic_systems import RunResult
+        from .errors import CaptureError
+        evidence = self.evidence()
+        if not evidence:
+            raise CaptureError("This execution has no saved RunResult.")
+        try:
+            result = RunResult(**evidence)
+        except (TypeError, ValueError) as error:
+            raise CaptureError("Incompatible RunResult. Inspect execution.evidence().") from error
+        if result.evidence() != evidence:
+            raise CaptureError("Lossy RunResult conversion. Inspect execution.evidence().")
+        return result
+
     def to_dict(self):
         return {**self._summary.to_dict(), "input": self.input, "output": self.output,
                 "persisted": True}

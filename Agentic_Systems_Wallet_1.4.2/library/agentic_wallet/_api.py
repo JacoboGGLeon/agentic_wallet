@@ -24,6 +24,20 @@ def _config_path():
     return Path(os.environ.get("AGENTIC_WALLET_CONFIG", Path.home() / ".config/agentic_wallet/config.json"))
 
 
+def _local_path(path):
+    if not isinstance(path, (str, os.PathLike)) or not str(path).strip() or "://" in str(path):
+        raise ConfigurationError("Use a nonempty local path. For S3 use s3=.")
+    return Path(path).expanduser().resolve()
+
+
+def _s3_destination(uri):
+    from ._storage import _s3_location
+    if not isinstance(uri, str) or not uri.strip():
+        raise ConfigurationError("An S3 destination must be a nonempty bucket URI.")
+    _s3_location(uri)
+    return uri
+
+
 def _settings(s3=None, timezone=None, path=None):
     if s3 is not None and path is not None:
         raise ConfigurationError("Use s3= or path=, not both.")
@@ -36,19 +50,26 @@ def _settings(s3=None, timezone=None, path=None):
             raise ConfigurationError(f"Cannot read wallet configuration: {config_path}") from error
     if not isinstance(config, dict):
         raise ConfigurationError("Wallet configuration must be an object")
-    location = (s3 or (Path(path).expanduser().resolve() if path is not None else None)
-                or os.environ.get("AGENTIC_WALLET_S3") or config.get("s3"))
-    if location is None:
-        local = os.environ.get("AGENTIC_WALLET_PATH") or config.get("path")
-        location = Path(local).expanduser().resolve() if local else None
+    if path is not None:
+        location = _local_path(path)
+    elif s3 is not None:
+        location = _s3_destination(s3)
+    elif "AGENTIC_WALLET_S3" in os.environ or "s3" in config:
+        location = _s3_destination(os.environ.get("AGENTIC_WALLET_S3", config.get("s3")))
+    elif "AGENTIC_WALLET_PATH" in os.environ or "path" in config:
+        location = _local_path(os.environ.get("AGENTIC_WALLET_PATH", config.get("path")))
+    else:
+        location = None
     if not location:
         # Read the recognized old prefix without rewriting data or importing the old library.
         legacy = Path(sysconfig.get_path("purelib")) / "ada_wallet_startup.json"
         if legacy.exists():
             try:
-                location = json.loads(legacy.read_text()).get("base_uri")
-            except (OSError, ValueError):
-                pass
+                old = json.loads(legacy.read_text(encoding="utf-8"))
+                if isinstance(old, dict) and old.get("base_uri"):
+                    location = _s3_destination(old["base_uri"])
+            except (OSError, ValueError) as error:
+                raise ConfigurationError("Invalid legacy storage configuration.") from error
     if not location:
         raise ConfigurationError("Storage is not configured. Pass s3='s3://bucket/prefix/' or path='/local/wallet', or use configure().")
     zone = timezone or config.get("timezone", "America/Mexico_City")
@@ -61,14 +82,12 @@ def _settings(s3=None, timezone=None, path=None):
 
 def configure(*, s3=None, path=None, timezone="America/Mexico_City"):
     """Persist destination/timezone only; never persist credentials or a person's ID."""
-    from ._storage import _s3_location
     if (s3 is None) == (path is None):
         raise ConfigurationError("Configure exactly one of s3= or path=.")
     if s3 is not None:
-        _s3_location(s3)
-        destination = {"s3": s3}
+        destination = {"s3": _s3_destination(s3)}
     else:
-        destination = {"path": str(Path(path).expanduser().resolve())}
+        destination = {"path": str(_local_path(path))}
     ZoneInfo(timezone)
     path = _config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -99,15 +118,19 @@ class RecordReceipt:
 class _Lease:
     wallet: object
     active: bool = True
+    token: object = None
 
 
 class Wallet:
-    """Create through activate(), open() or capture(); scope is fixed for this handle."""
-    def __init__(self, store, *, writable, timezone):
+    """A fixed destination. Construction alone does not start capture."""
+    def __init__(self, store=None, *, writable=True, timezone=None, path=None, s3=None, session=None):
+        if store is None:
+            store, timezone = _destination(s3=s3, path=path, session=session, timezone=timezone)
+        elif any(arg is not None for arg in (path, s3, session)):
+            raise ConfigurationError("Pass a store or destination settings, never both.")
         self._store = store
         self._writable = writable
         self.timezone = timezone
-        self._lease = None
         self._budgets = {}
         self._read_lock = RLock()
         self._record_cache = {}
@@ -120,8 +143,34 @@ class Wallet:
         if (person, domain, space) != (self.identity.person, self.identity.domain, self.identity.space):
             raise ScopeChangedError("Storage identity/scope changed. Open a new wallet handle; existing activity was not moved.")
 
+    def _check_capture(self):
+        if not self._writable:
+            raise ReadOnlyError("A read-only wallet cannot capture executions.")
+        self._validate_scope()
+
+    def activate(self):
+        """Start process-wide capture. A different active handle must stop first."""
+        self._check_capture()
+        return _activate(self)
+
+    def __enter__(self):
+        self._check_capture()
+        with _LOCK:
+            _enable()
+        lease = _Lease(self)
+        lease.token = _BLOCK.set(lease)
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        lease = _BLOCK.get()
+        if lease is None or lease.wallet is not self:
+            raise CaptureError("Wallet contexts must exit in reverse order.")
+        _BLOCK.reset(lease.token)
+        lease.active = False
+
     def status(self):
-        active = (_PROCESS is self) or (self._lease is not None and self._lease.active)
+        lease = _BLOCK.get()
+        active = (_PROCESS is self) or (lease is not None and lease.wallet is self and lease.active)
         return Status({"Persona": self.identity.person, "Space": self.identity.space,
                        "Identidad": self.identity.source, "Destino S3": self.location,
                        "Modo": "lectura y escritura" if self._writable else "solo lectura",
@@ -134,8 +183,9 @@ class Wallet:
         with _LOCK:
             if _PROCESS is self:
                 _PROCESS = None
-            if self._lease is not None:
-                self._lease.active = False
+            lease = _BLOCK.get()
+            if lease is not None and lease.wallet is self:
+                lease.active = False
 
     def _event(self, uri, kind=None):
         # Records are append-only. Re-list for new records, but never download
@@ -222,6 +272,14 @@ class Wallet:
             raise ValueError("limit must be a positive integer")
         return History([item for item,_ in self._selected(name=name, status=status, since=since, until=until)],
                        timezone=self.timezone, limit=limit)
+
+    def latest(self, *, name=None, status=None):
+        """Return the newest matching root by start time, including failures."""
+        selected = self._selected(name=name, status=status)
+        if not selected:
+            return None
+        summary, event = selected[0]
+        return Execution(summary, event["payload"])
 
     def execution(self, execution_id):
         self._validate_scope()
@@ -318,7 +376,7 @@ class Wallet:
         return RecordReceipt(id=uri.rsplit("/", 1)[-1].removesuffix(".json"), uri=uri)
 
 
-def _new_wallet(*, s3=None, path=None, session=None, timezone=None, writable=False):
+def _destination(*, s3, path, session, timezone):
     location, zone = _settings(s3, timezone, path)
     if isinstance(location, Path):
         from ._local import LocalStore
@@ -327,7 +385,11 @@ def _new_wallet(*, s3=None, path=None, session=None, timezone=None, writable=Fal
         store = LocalStore(location)
     else:
         store = S3Store(location, session=session)
-    return Wallet(store, writable=writable, timezone=zone)
+    return store, zone
+
+
+def _new_wallet(*, s3=None, path=None, session=None, timezone=None, writable=False):
+    return Wallet(s3=s3, path=path, session=session, timezone=timezone, writable=writable)
 
 
 def open(*, s3=None, path=None, session=None, timezone=None):
@@ -356,11 +418,19 @@ def _enable():
 
 
 def activate(*, s3=None, path=None, session=None, timezone=None):
-    """Capture subsequent Agent/System/Environment run/arun roots in this process."""
+    """Capture supported roots in this process, including direct Tools on SDK 2.2.0."""
+    wallet = _new_wallet(s3=s3, path=path, session=session, timezone=timezone, writable=True)
+    return _activate(wallet, reuse=True, session=session)
+
+
+def _activate(wallet, *, reuse=False, session=None):
     global _PROCESS
     with _LOCK:
-        wallet = _new_wallet(s3=s3, path=path, session=session, timezone=timezone, writable=True)
+        if _PROCESS is wallet:
+            return wallet
         if _PROCESS is not None:
+            if not reuse:
+                raise ConfigurationError("Deactivate the current wallet before changing handles.")
             if _PROCESS.location != wallet.location or _PROCESS.timezone != wallet.timezone or (session is not None and session is not _PROCESS._store._session):
                 raise ConfigurationError("Another wallet is already active. Deactivate it before changing configuration.")
             return _PROCESS
@@ -374,13 +444,5 @@ def activate(*, s3=None, path=None, session=None, timezone=None):
 def capture(*, s3=None, path=None, session=None, timezone=None):
     """Capture roots started in this context; descendants retain the root's recorder."""
     wallet = _new_wallet(s3=s3, path=path, session=session, timezone=timezone, writable=True)
-    with _LOCK:
-        _enable()
-    lease = _Lease(wallet)
-    wallet._lease = lease
-    token = _BLOCK.set(lease)
-    try:
+    with wallet:
         yield wallet
-    finally:
-        lease.active = False
-        _BLOCK.reset(token)
