@@ -1,14 +1,14 @@
-"""Validate the immutable PUB5 input before installing or sharing the SDK."""
+"""Validate the immutable SK3 input before installing or sharing the SDK."""
 import hashlib
 import json
 from pathlib import Path
 from zipfile import ZipFile
 
-COMMIT = "4e2864d7c0e4b4487ae0d0d22d2616e8af5b4a54"
-ARCHIVE = "0205bd2cf29956205609a3917898c16a8c496e88d2299c6654d1ac156dff1c45"
-MANIFEST = "be51a5b18c63add7e81e5eb27d15e6ba3a2b984dfce18578d5dd73400404ae0d"
+COMMIT = "4bba187a4b0f798d56d8d7ea9f6848c25646a3ac"
+ARCHIVE = "a1c9a3ece6f2d4fe5a6aa69b1c5f7dc6c3384af6f826908e0f5d9893c99590a0"
+MANIFEST = "45c6af38ef49fc5d95620cb3966407ad1b967dacf902a7e9dd8e6939a5166850"
 WHEEL = "agentic_systems-2.2.0-py3-none-any.whl"
-DIGEST = "cea4c06737e5035c396f707308b29727e7760af3117d763a517299c87c878a26"
+DIGEST = "f7cc04c8e472fcc1a26ef7f1f9fd9178b157c4d87aa0a3098f2605c53f19fde5"
 
 
 def verified(data, digest):
@@ -43,13 +43,13 @@ def fetch(destination):
         path = Path(tmp) / "pub5.zip"
         with path.open("wb") as stream:
             result = subprocess.run(
-                ["gh", "api", "repos/JacoboGGLeon/agentic_systems/actions/artifacts/17609161418/zip"],
+                ["gh", "api", "repos/JacoboGGLeon/agentic_systems/actions/artifacts/17615547279/zip"],
                 stdout=stream, check=False,
             )
         if result.returncode == 0:
             extract(path, destination)
             return
-    print("PUB5 unavailable. Checking the pinned public wheel.")
+    print("SK3 unavailable. Checking the pinned public wheel.")
     index = release("agentic-systems", "2.2.0")
     if not index or WHEEL not in index:
         raise ValueError("Sealed Systems wheel unavailable")

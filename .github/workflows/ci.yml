@@ -8,7 +8,7 @@ permissions:
   contents: read
   actions: read
 env:
-  SYSTEMS_SHA: 4e2864d7c0e4b4487ae0d0d22d2616e8af5b4a54
+  SYSTEMS_SHA: 4bba187a4b0f798d56d8d7ea9f6848c25646a3ac
 jobs:
   sdk-candidate:
     runs-on: ubuntu-latest
@@ -18,7 +18,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: python scripts/test_promotion.py
-      - name: Fetch the exact PUB5 wheel from Actions or PyPI
+      - name: Fetch the exact SK3 wheel from Actions or PyPI
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/verify_systems.py --fetch

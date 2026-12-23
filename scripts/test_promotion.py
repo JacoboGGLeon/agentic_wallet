@@ -18,7 +18,9 @@ class PromotionTests(unittest.TestCase):
     def test_manifest(self):
         digest = hashlib.sha256(w.MANIFEST.read_bytes()).hexdigest()
         run = str(json.loads(w.MANIFEST.read_bytes())["quality_run"])
-        w.approved(digest, run)
+        # SK4 is being built. The previous seal must not authorize this pair.
+        with self.assertRaisesRegex(ValueError, "Unexpected Systems pin"):
+            w.approved(digest, run)
         for values in [("0" * 64, run), (digest, "0")]:
             with self.assertRaises(ValueError):
                 w.approved(*values)
