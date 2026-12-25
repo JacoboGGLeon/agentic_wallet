@@ -4,11 +4,11 @@ import json
 from pathlib import Path
 from zipfile import ZipFile
 
-COMMIT = "4bba187a4b0f798d56d8d7ea9f6848c25646a3ac"
-ARCHIVE = "a1c9a3ece6f2d4fe5a6aa69b1c5f7dc6c3384af6f826908e0f5d9893c99590a0"
-MANIFEST = "45c6af38ef49fc5d95620cb3966407ad1b967dacf902a7e9dd8e6939a5166850"
+COMMIT = "84c8ad9211e12d13234f8476ac7b0ee2592927a4"
+ARCHIVE = "260bcfd1ae2e3ccbcff2108d8d4a29a35972cb3f4cfce66084308bfbc8199a29"
+MANIFEST = "754af9e0d7c8290a1ab397184517f5b198a9585d65f75f05220ce2e3612fcd90"
 WHEEL = "agentic_systems-2.2.0-py3-none-any.whl"
-DIGEST = "f7cc04c8e472fcc1a26ef7f1f9fd9178b157c4d87aa0a3098f2605c53f19fde5"
+DIGEST = "e5182f4338e949ab84b311dd628b3ed383d552a333158ec4303036edd91b1c10"
 
 
 def verified(data, digest):
@@ -43,7 +43,7 @@ def fetch(destination):
         path = Path(tmp) / "pub5.zip"
         with path.open("wb") as stream:
             result = subprocess.run(
-                ["gh", "api", "repos/JacoboGGLeon/agentic_systems/actions/artifacts/17615547279/zip"],
+                ["gh", "api", "repos/JacoboGGLeon/agentic_systems/actions/artifacts/17857493794/zip"],
                 stdout=stream, check=False,
             )
         if result.returncode == 0:
