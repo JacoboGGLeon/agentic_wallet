@@ -2,6 +2,8 @@
 import hashlib
 import json
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch, MagicMock
 from urllib.error import HTTPError
 
@@ -16,12 +18,38 @@ class PromotionTests(unittest.TestCase):
         self.entries = {n: {"digests": {"sha256": h}} for n, h in self.expected.items()}
 
     def test_manifest(self):
-        digest = hashlib.sha256(w.MANIFEST.read_bytes()).hexdigest()
-        run = str(json.loads(w.MANIFEST.read_bytes())["quality_run"])
-        w.approved(digest, run)
-        for values in [("0" * 64, run), (digest, "0")]:
-            with self.assertRaises(ValueError):
-                w.approved(*values)
+        # The previous manifest is evidence, not permission to publish old bytes.
+        previous = w.ROOT / "release/history/wallet-1.5.0.previous-seal.json"
+        old = previous.read_bytes()
+        old_run = str(json.loads(old)["quality_run"])
+        with patch.object(w, "MANIFEST", previous):
+            with self.assertRaisesRegex(ValueError, "Unexpected Systems pin"):
+                w.approved(hashlib.sha256(old).hexdigest(), old_run)
+
+        # Exercise the real verifier with a fixture containing the new pin.
+        fixture = json.loads(old)
+        fixture["artifacts"][w.PAIR]["files"] = {sdk.WHEEL: sdk.DIGEST}
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "fixture.json"
+            path.write_text(json.dumps(fixture), encoding="utf-8")
+            digest = hashlib.sha256(path.read_bytes()).hexdigest()
+            with patch.object(w, "MANIFEST", path):
+                self.assertEqual(w.approved(digest, old_run), fixture)
+                for values in [("0" * 64, old_run), (digest, "0")]:
+                    with self.assertRaises(ValueError):
+                        w.approved(*values)
+
+        # While CI creates new artifacts, the active old manifest must be
+        # rejected. After promotion replaces it, it must pass the same check.
+        active = w.MANIFEST.read_bytes()
+        active_data = json.loads(active)
+        active_digest = hashlib.sha256(active).hexdigest()
+        run = str(active_data["quality_run"])
+        if active == old:
+            with self.assertRaisesRegex(ValueError, "Unexpected Systems pin"):
+                w.approved(active_digest, run)
+        else:
+            self.assertEqual(w.approved(active_digest, run), active_data)
 
     def test_absent(self):
         with patch.object(index, "release", return_value=None):
