@@ -2,6 +2,7 @@
 from email import message_from_bytes
 from pathlib import Path
 import re
+import json
 import sys
 import tarfile
 import zipfile
@@ -45,7 +46,7 @@ def check_description(dist, package):
         assert body.rstrip() == description.rstrip(), message["Name"]
     for html in (MarkdownIt("gfm-like").render(source), render(description)):
         assert html and "<h1" in html and "<table>" in html and "<pre" in html
-        assert "From zero to hero" in html and "Installation" in html
+        assert "from zero to hero" in html.lower() and "Installation" in html
     for target in re.findall(r'\]\(([^)]+)\)|(?:href|src)="([^"]+)"', source):
         link = target[0] or target[1]
         assert link.startswith(("https://", "#")), link
@@ -60,10 +61,13 @@ def check_guides():
         with zipfile.ZipFile(paired) as archive:
             info, = (p for p in archive.namelist() if p.endswith(".dist-info/METADATA"))
             sdk = message_from_bytes(archive.read(info)).get_payload(decode=True).decode()
-        legacy = re.sub(r"<!-- london-start -->.*?<!-- london-end -->", "", source.decode(), flags=re.S)
-        standalone = re.findall(r"```python\n(.*?)\n```", legacy.replace("\r\n", "\n"), re.S)[1]
-        for part in standalone.removesuffix("\n\nsave_shift()").split("\n\n"):
-            assert part in sdk.replace("\r\n", "\n"), part
+        import ast
+        notebook = json.loads((ROOT / "docs/tokyo/Agentic_Wallet_Tokyo_Illustrated.ipynb").read_text(encoding="utf-8"))
+        shared, = ["".join(c["source"]) for c in notebook["cells"] if c["cell_type"] == "code"
+                   and "".join(c["source"]).startswith("@toolkit.tool\ndef subtotal")]
+        sdk_blocks = re.findall(r"```python\n(.*?)\n```", sdk.replace("\r\n", "\n"), re.S)
+        available = {ast.dump(node, include_attributes=False) for block in sdk_blocks for node in ast.parse(block).body}
+        assert all(ast.dump(node, include_attributes=False) in available for node in ast.parse(shared).body)
     logo = (ROOT / "Agentic_Systems_Wallet_1.4.2/library/agentic_wallet/assets/agentic-systems-wallet.png")
     assert logo.read_bytes() == (ROOT / "skills/agentic-wallet/assets/agentic-wallet.png").read_bytes()
     repo = "https://github.com/JacoboGGLeon/agentic_wallet/"

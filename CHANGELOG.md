@@ -2,6 +2,9 @@
 
 ## 1.5.0
 
+- Add the Tokyo bakery continuation: two Wallets, explicit recovery and reconciliation Tools, a second System, Eval, readable reports and persistent budgets. Verify the independent-process evidence offline.
+
+
 - [Recorrido reproducible](README.md#from-zero-to-hero) de captura local, recuperación desde otro proceso y consulta del presupuesto.
 
 - Compatibilidad con Systems 2.2.0, 2.1.11 y 2.1.10.

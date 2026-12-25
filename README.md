@@ -1,7 +1,7 @@
 # Agentic Wallet
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/Agentic_Systems_Wallet_1.4.2/library/agentic_wallet/assets/agentic-systems-wallet.png" alt="Agentic Wallet" width="360">
+  <img src="https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/Agentic_Systems_Wallet_1.4.2/library/agentic_wallet/assets/agentic-systems-wallet.png" alt="Agentic Wallet" width="220">
 </p>
 
 <p align="center">
@@ -11,379 +11,1114 @@
   <a href="https://github.com/JacoboGGLeon/agentic_wallet/actions/workflows/mutation.yml"><img src="https://github.com/JacoboGGLeon/agentic_wallet/actions/workflows/mutation.yml/badge.svg?branch=main" alt="Mutation tests on main"></a>
 </p>
 
-**Keep an execution record after Python exits and put a persistent limit on model requests.** Agentic Wallet captures runs from [Agentic Systems](https://github.com/JacoboGGLeon/agentic_systems) in a local directory or Amazon S3. Look up a run by ID, inspect its nested evidence and account for retries across sessions.
+**Keep the evidence, not just the answer.**
 
-**One breakfast, two Wallets.** Marisol wants to remember what she ordered. Tomás wants to know what it cost his bakery to understand her.
+Build your system with Agentic Systems. Capture its executions with Agentic Wallet, reopen them after the original process ends, inspect their evidence and check resource usage without running the agent again.
 
-[Install](#installation) · [Build the example](#from-zero-to-hero) · [Storage](#two-storage-patterns) · [Tutorials](#tutorials) · [API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md) · [CLI](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md#cli) · [Skill](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/skills/agentic-wallet/SKILL.md) · [Download ChatGPT/Codex Skill (.zip)](https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/downloads/agentic-wallet-skill-1.5.0.zip)
-
-## Installation
-
-This guide covers **Wallet 1.5.0 with Systems 2.2.0**. Use a clean Python 3.11–3.14 environment. The adapter also supports Systems 2.1.10 and 2.1.11. Wallet 1.4.1 users should keep their older SDK until they can upgrade both packages together.
-
-When your [index](https://pypi.org/project/agentic-wallet/) lists both versions, install the Python API with the first command or include the dashboard with the second.
-
-```bash
-python -m pip install "agentic-systems==2.2.0" "agentic-wallet==1.5.0"
-python -m pip install "agentic-systems==2.2.0" "agentic-wallet[monitor]==1.5.0"
-```
-
-With verified local files, run the following from their directory. Omit `[monitor]` for the API alone.
-
-```bash
-python -m pip install ./agentic_systems-2.2.0-py3-none-any.whl "./agentic_wallet-1.5.0-py3-none-any.whl[monitor]"
-```
-
-From a Wallet checkout, install the matching SDK first, then run `python -m pip install .` at the repository root. In Jupyter, use `%pip` in the active kernel and restart after upgrading.
-
-```bash
-python -m pip check
-agentic-systems version
-agentic-systems doctor --text
-```
-
-## Activate once
-
-For an existing Systems application, start capture before the first run.
-
-```python
-import agentic_wallet as walletkit
-
-wallet = walletkit.activate(path="./my-wallet")
-```
-
-With a configured destination, use `walletkit.activate()` instead. An explicit path or S3 URI takes priority. Otherwise Wallet checks S3 (environment then configuration), then local storage in the same order, then the legacy S3 setting. A missing destination or an invalid selected destination stops activation. Keep running your Agents, Systems, Environments and Evals as usual. With Systems 2.2.0, direct Tool.run and Tool.arun calls are captured too. Tools inside an Agent or Eval stay in the parent evidence. Use `wallet.history().show()` to inspect records and `wallet.deactivate()` to stop admitting new runs. Existing runs keep their recorder.
-
-One process has one global destination. For a different destination inside a block, use `with walletkit.capture(path="./research") as research:`. The previous destination resumes on exit. Use `walletkit.open(...)` to read without activating capture.
-
-To reuse destinations, construct handles without activating them. For example, `research = walletkit.Wallet(path="./research")` and `personal = walletkit.Wallet(path="./personal")` can coexist. Use `with research:` for a block or `personal.activate()` for the process. Stop any other global capture first.
+[The grammar](#the-wallet-grammar) · [Installation](#installation) · [First Wallet](#1-your-first-wallet) · [Monitor](#wallet-monitor) · [API](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md)
 
 ## Why Agentic Wallet
 
-A printed answer disappears with the kernel. A saved execution lets you trace the answer back to the inputs, Tool calls, nested participants and errors. A request budget answers a separate question. How many more attempts can a worker make under the same limit?
+Last Saturday Marisol accepted a breakfast quote of **264.60 MXN** at Ken's bakery in Tokyo. A week later, Ken wants to know why the smaller rolls fitted her budget. Marisol wants to remember what she ordered. A chat answer alone cannot show which operations produced the price.
 
-```mermaid
-flowchart LR
-    accTitle: Wallet captures runs locally or on S3 and reopens the evidence by ID
-    R[Run] --> W[Wallet]
-    W --> L[Local]
-    W --> S[S3]
-    L --> I[Execution ID]
-    S --> I
-    I --> E[Lineage]
-```
+Wallet gives the application persistent execution history. Capture is explicit; Wallet records successes and failures, gives you a way to recover them by execution ID, and lets you inspect their usage. Wallet is not a payment processor or an access-control boundary.
 
-## Two storage patterns
+<details>
 
-| Question | Local directory | S3 prefix |
-| --- | --- | --- |
-| What do I supply? | An explicit path on a filesystem with locking and atomic rename. | An authorized prefix and a storage identity with the required access. |
-| What identifies the records? | The storage location and local identity, including the machine. | The resolved identity and applicable Studio scope within the prefix. |
-| How do I read them again? | Open the same absolute path under the same identity. | Reconnect to the same scope with a valid session. |
-| Where should I start? | Offline development and tests. | Authorized AWS workloads and cross-kernel inspection. |
-
-Choose one of `path=` and `s3=`. A boto3 session resolves AWS credentials and region. Wallet uses `session=` for S3 storage. Systems uses a Bedrock runtime session for inference with IAM. Passing a session to `wallet.budget(...)` attaches protection to Bedrock clients created afterwards with that session. These roles can use separate credentials. Deactivating capture leaves the budget binding intact. A provider API key does not grant access to the bucket. Different principals can see different histories under one prefix.
-
-## What you can build
-
-| Goal | Start with | Inspect |
-| --- | --- | --- |
-| Record a short workflow | `capture(...)` | Both successful and failed runs |
-| Reopen a notebook result | `open(...)` | Evidence for an execution ID |
-| Review a series of runs | `history()` and `usage()` | Root executions and aggregated consumption |
-| Limit model requests | `budget(...)` and `protect(...)` | Used and remaining attempts |
-| Explore results visually | Optional monitor | History, usage and individual executions |
-
-## From zero to hero
-
-<!-- london-start -->
-### Chapter II · The invisible receipt
-
-Last Saturday, Marisol left a Mexican bakery in London with a loaf of *pan de muerto* and six small conchas. This Saturday, her flatmates are coming along.
-
-“What were those little ones called again?”
-
-Across town, Tomás is planning the next batch. The till tells him how many pastries he sold. He wants to know why the smaller ones made such a difference.
-
-You can open both histories. Each of them needs only one.
-
-[Read the original conversation in Agentic Systems](https://github.com/JacoboGGLeon/agentic_systems#from-zero-to-hero)
+<summary>Explore how Systems and Wallet work together</summary>
 
 ```mermaid
 flowchart TD
-    accTitle: Two readers recover different parts of the same Saturday order
-    O[Order LON-0211] --> P[Project customer fields]
-    O --> B[Project shop fields]
-    P --> M[(Personal Wallet)]
-    B --> T[(Business Wallet)]
-    M --> A[Marisol recalls the basket]
-    T --> D[Tomás compares offers and usage]
-    A --> R[Reader reconciles the two receipts]
-    D --> R
+    accTitle: Capture a System and reopen the recorded result
+    I["Customer order"] --> S["Agentic Systems<br/>Reception + Pricing"]
+    S --> R["RunResult<br/>Output + Tools + lineage"]
+    R --> C["Agentic Wallet<br/>Capture"]
+    C --> L[("Local directory")]
+    C -. authorized .-> A[("S3 prefix")]
+    L --> E["Execution ID"]
+    A --> E
+    E --> Q["Reopen history<br/>No model call"]
+    Q --> V["Read evidence + usage"]
+    classDef sys fill:#dbeafe,stroke:#60a5fa,color:#1e3a8a
+    classDef wallet fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+    classDef evidence fill:#dcfce7,stroke:#4ade80,color:#14532d
+    class S,R sys
+    class C,L,A,E wallet
+    class Q,V evidence
 ```
 
-### Saturday · Save what each person needs
+</details>
 
-In a fresh directory, run this self-contained replay once with the paired packages. The figures come from the London example. Select fields **before** capture because a Tool's inputs are part of its evidence.
+## The Wallet grammar
+
+Wallet is the entry point. Its objects are useful independently: capture writes an execution, history finds it, execution restores a Systems RunResult, usage summarizes what happened, and a bound budget controls supported inference attempts. The same API accepts a local path or an authorized S3 destination.
+
+### Open or capture
+
+| API | What it does and how to use it |
+| --- | --- |
+| **configure** | Save a default destination and time zone.<br>`walletkit.configure(path="./shop")` |
+| **Wallet** | Create a writable handle; capture stays off.<br>`walletkit.Wallet(path="./shop")` |
+| **activate** | Capture across the current process until deactivated.<br>`walletkit.activate(path="./shop")` |
+| **capture** | Capture a single scoped block.<br>`with walletkit.capture(path="./shop") as wallet:` |
+| **open** | Read stored records without starting capture.<br>`walletkit.open(path="./shop")` |
+
+Use exactly one storage destination: path= for local storage or s3= for S3. For a scoped block, use capture; for process-wide capture, use activate and then wallet.deactivate(). configure changes your saved defaults and is optional. It is not needed in the walkthrough.
+
+### Read, govern and inspect
+
+| API | What it does and how to use it |
+| --- | --- |
+| **Wallet / History** | Browse and filter recorded executions.<br>`wallet.history(limit=5)` |
+| **Wallet / Execution** | Recover a particular run by ID.<br>`wallet.execution(execution_id)` |
+| **Wallet / Execution** | Find the most recent matching run; can return None.<br>`wallet.latest()` |
+| **Execution / RunResult** | Recover the original structured result without executing.<br>`execution.result()` |
+| **Execution / evidence** | Inspect the saved result and Tool activity.<br>`execution.evidence()`<br>`execution.activity()` |
+| **Wallet / Usage** | Summarize observed model requests and tokens.<br>`wallet.usage(group_by="name")` |
+| **Wallet / Budget** | Get or create a persistent request allowance.<br>`wallet.budget(name="shift", limit=5)` |
+| **Budget / BudgetStatus** | Read the allowance without consuming it.<br>`budget.status()` |
+| **Wallet / RecordReceipt** | Save a custom record, distinct from an execution.<br>`wallet.record(kind="note", payload={"folio": folio})` |
+| **Wallet / Monitor** | Open a read-only dashboard and stop it when finished.<br>`wallet.monitor()` |
+
+History, Execution, Usage and BudgetStatus expose show() for human-readable views and to_dict() / to_json() for application code. History also supports pagination; Execution gives you input and output; Budget supports remaining(), check_available() and protect(provider=..., endpoint=...). A recovered RunResult belongs to Agentic Systems. Storage identity, record receipts and errors are supporting values, not separate workflow stages.
+
+## Two readers, one order
+
+Ken's business Wallet keeps the actual System execution. Marisol's personal Wallet keeps only the accepted receipt fields. Both records share a folio, not an execution ID. Real deployments control access through filesystem permissions or IAM; two directories do not create two security principals.
+
+**What we will prove:** how the System arrived at the 264.60 MXN offer, which items Marisol accepted, and how another System can use Wallet to recover and reconcile both records without repeating the original workload.
+
+## Installation
+
+Get started with Python 3.11–3.14:
+
+```bash
+python -m pip install agentic-wallet
+```
+
+**Version for this tutorial: Agentic Wallet 1.5.0 + Agentic Systems 2.2.0.** If your index installs earlier versions, use the matching wheels from the GitHub releases.
+
+```bash
+python -m pip install ./agentic_systems-2.2.0-py3-none-any.whl ./agentic_wallet-1.5.0-py3-none-any.whl
+```
+
+The Python API is sufficient for the main walkthrough. Add the optional `monitor` extra for the dashboard. In Jupyter, use `%pip` in the active kernel and confirm the imported versions. No API key is required for this local example.
+
+## From Zero to Hero
+
+### Chapter II · The invisible receipt
+
+The story continues from the [Agentic Systems chapter I](https://github.com/JacoboGGLeon/agentic_systems/blob/main/README.md#from-zero-to-hero). Prices and approval are simulated. There is no payment or external storage in the main walkthrough.
+
+### 1. Your first Wallet
+
+Systems executes the application. Wallet retains its evidence. Start with the two libraries.
+
+<details>
+
+<summary>See the connections · Two local Wallet handles</summary>
+
+```mermaid
+flowchart TD
+ accTitle: One workspace, two independent histories
+ W["Fresh local workspace"] --> B["Business path"]
+ W --> P["Personal path"]
+ B --> BW["Wallet · Ken"]
+ P --> PW["Wallet · Marisol"]
+ BW --> H1["History · 0 executions"]
+ PW --> H2["History · 0 executions"]
+ class BW,PW wallet
+ class H1,H2 evidence
+ classDef wallet fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+ classDef tool fill:#dbeafe,stroke:#60a5fa,color:#1e3a8a
+ classDef evidence fill:#dcfce7,stroke:#4ade80,color:#14532d
+ classDef fail fill:#fee2e2,stroke:#ef4444,color:#991b1b
+```
+
+</details>
 
 ```python
-from pathlib import Path
 import agentic_systems as toolkit
 import agentic_wallet as walletkit
-
-@toolkit.tool
-def receipt(folio: str, details: dict) -> dict:
-    """Save one participant's view of the approved basket."""
-    return {"folio": folio, **details}
-
-views = {
-    "personal": {"vanilla_minis": 3, "chocolate_minis": 3,
-                 "traditional_loaf": 1, "fee": 1260, "total": 26460},
-    "business": {"offers_pence": [1200, 1050], "accepted_pence": 1050},
-}
-for role, details in views.items():
-    with walletkit.capture(path=f"./{role}"):
-        run = receipt.run({"folio": "LON-0211", "details": details})
-    assert run.ok
-    Path(f"{role}.id").write_text(run.execution_id, encoding="utf-8")
 ```
 
-### A week later · Close Python first
+<details>
 
-Start another Python process in the same directory. The original Tool can stay in last week’s script.
+<summary>Prepare the local workspace</summary>
+
+This setup only creates a fresh local workspace and checks the required versions. Run it once for every walkthrough; it does not activate capture.
 
 ```python
 from pathlib import Path
-import agentic_wallet as walletkit
+from tempfile import mkdtemp
 
-def recall(role):
-    reader = walletkit.open(path=f"./{role}")
-    key = Path(f"{role}.id").read_text(encoding="utf-8")
-    return reader.execution(key).result().data
+assert toolkit.__version__ == "2.2.0"
+assert walletkit.__version__ == "1.5.0"
 
-hers = recall("personal")
-shop = recall("business")
-assert hers["folio"] == shop["folio"]
-assert shop["accepted_pence"] * 24 + hers["fee"] == hers["total"]
-print(hers["vanilla_minis"], "vanilla minis and", hers["chocolate_minis"], "chocolate minis")
-print(f"GBP {shop['accepted_pence'] / 100:.2f} plus the card fee came to MXN {hers['total'] / 100:.2f}")
+workspace = Path(mkdtemp(prefix="tokyo_wallet_", dir=Path.cwd()))
+business_path = workspace / "business"
+personal_path = workspace / "personal"
+```
+
+</details>
+
+Create one Wallet for Ken's business and one for Marisol. A Wallet handle does not by itself activate capture.
+
+```python
+business = walletkit.Wallet(path=business_path)
+personal = walletkit.Wallet(path=personal_path)
+
+print(f"Business Wallet: {business.history().total} executions.")
+print(f"Personal Wallet: {personal.history().total} executions.")
 ```
 
 ```text
-3 vanilla minis and 3 chocolate minis
-GBP 10.50 plus the card fee came to MXN 264.60
+Business Wallet: 0 executions.
+Personal Wallet: 0 executions.
 ```
 
-The regulars would have put Marisol 2.40 pesos over budget. The minis kept six places at the table. In the [full walkthrough](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/examples/Two_Wallets.ipynb), a fresh quote at 25 pesos to the pound comes to **275.63 MXN**. Remembering a basket never authorizes a second order.
+### 2. Capture the System, not just its answer
 
-### What did it cost to understand her?
-
-The business Wallet also holds a digital receipt. A Tool multiplies recorded input and output tokens by separate rates. The two live runs below used the same script. Each made two model requests. Reopening the receipts made zero.
-
-| Run | Input tokens | Output tokens | Estimated inference USD |
-| --- | ---: | ---: | ---: |
-| Offline fixture | 0 | 0 | 0 |
-| OpenAI GPT-4.1 mini | 1,045 | 48 | 0.0004948 |
-| Bedrock Nova Pro | 1,097 | 85 | 0.0011496 |
-
-The example uses reference rates per million input and output tokens of $0.40 and $1.60 for [OpenAI](https://developers.openai.com/api/docs/models/gpt-4.1-mini), and $0.80 and $3.20 for [Nova Pro](https://aws.amazon.com/blogs/machine-learning/prompting-for-the-best-price-performance/). Estimates exclude storage and compute. The two local folders illustrate separate records under one identity. Enforce access with filesystem permissions or IAM in a real deployment.
-
-**What can you see in a receipt?** Give each operation you want to inspect its own Graph node in Systems. Calling one Tool inside another does not add a node to the outer graph. Wallet lets you follow the recorded steps. In the [notebook](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/examples/Two_Wallets.ipynb), a Skill groups three independent Tools so you can choose a question without running a whole audit.
-
-### The next Saturday
-
-Tomás has added a line to the menu. *Pan de muerto. Orange blossom, sugar and little bones made of dough.*
-
-Marisol takes a photo for her brother in Mexico. Last week he sent her a picture of the family’s bread. This week he’s the one asking, “Where’s mine?”
-<!-- london-end -->
+The approved Systems tutorial creates the `bakery` System. To run this chapter independently, the collapsed block contains its original declarations, without demonstration runs. Reception uses reviewed Python interpretations, not a live model. The original Graph and pricing rules remain unchanged.
 
 <details>
-<summary>Earlier tutorial · Three orders at the eight-concha counter</summary>
 
-The following independent exercises use different prices and receipts. Start in a new directory.
+<summary>See the connections · Capture the original System</summary>
 
-### The first receipt of the day
+```mermaid
+flowchart TD
+ accTitle: The business Wallet preserves the full recorded execution
+ I["Confirmed order + folio"] --> C["Recorded bakery order · System"]
+ C --> B["Bakery · Reception then Pricing"]
+ B --> O["RunResult · 264.60 MXN"]
+ O --> CAP["Scoped capture"]
+ CAP --> W[("Business Wallet")]
+ class C,B tool
+ class CAP,W wallet
+ class O evidence
+ classDef wallet fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+ classDef tool fill:#dbeafe,stroke:#60a5fa,color:#1e3a8a
+ classDef evidence fill:#dcfce7,stroke:#4ade80,color:#14532d
+ classDef fail fill:#fee2e2,stroke:#ef4444,color:#991b1b
+```
 
-The owner lays a handwritten ticket on the counter. Four conchas, 73 pesos. Yesterday's cashier remembers charging 72. Python has restarted. Can you see what the bakery actually calculated?
-
-If you saved the shift in [Agentic Systems](https://github.com/JacoboGGLeon/agentic_systems#from-zero-to-hero), keep `receipt.txt` and `my-wallet` in place. **Go straight to the reader below.** The ID on the receipt selects the first order even if more have come in since.
+</details>
 
 <details>
-<summary>Starting here? Create the three orders once, offline.</summary>
 
-In a fresh directory with the paired packages, save the following as `bakery.py` and run `python bakery.py`. Each example starts with eight conchas priced at 18 pesos. The capture block keeps all three decisions. Close Python after you see `3 orders saved`.
+<summary>Prepare the Bakery System from chapter I</summary>
 
 ```python
-import agentic_systems as toolkit
+@toolkit.tool
+def subtotal(count: int, unit_yen: int, baguette_yen: int) -> dict:
+    """Price the basket using whole yen."""
+    return {"yen": baguette_yen + count * unit_yen}
+
+rules = toolkit.Context(
+    {
+        "menu": {"baguette": 600, "regular": 300, "mini": 250},
+        "currencies": {
+            "MXN": {
+                "units_per_100_yen": 1200,
+                "fee_percent": 5,
+                "decimals": 2,
+            },
+            "JPY": {
+                "units_per_100_yen": 100,
+                "fee_percent": 0,
+                "decimals": 0,
+            },
+            "EUR": {
+                "units_per_100_yen": 60,
+                "fee_percent": 0,
+                "decimals": 2,
+            },
+            "sats": {
+                "units_per_100_yen": 600,
+                "fee_percent": 0,
+                "decimals": 0,
+            },
+        },
+    }
+)
+
 
 @toolkit.tool
-def prepare(quantity: int) -> dict:
-    """Record a prepared order."""
-    return {"quantity": quantity, "status": "ready"}
+def convert(yen: int, rate: int, fee_percent: int) -> dict:
+    """Convert to the destination's smallest unit, rounding to a whole unit."""
+    base = (yen * rate + 50) // 100
+    fee = (base * fee_percent + 50) // 100
+    return {"fee": fee, "total": base + fee}
+
+@toolkit.tool
+def explain_offer(
+    count: int,
+    size: str,
+    currency: str,
+    total: int,
+    limit: int,
+    decimals: int,
+    verified: bool,
+) -> dict:
+    """Explain the verified price or hold a basket that costs too much."""
+    scale = 10**decimals
+    price_text = f"{total / scale:,.{decimals}f} {currency}"
+    if total > limit:
+        return {
+            "summary": f"Even the minis cost {price_text}. Please choose another basket.",
+            "decision": "hold",
+        }
+    if not verified:
+        return {
+            "summary": "Please ask the baker to check this quote.",
+            "decision": "hold",
+        }
+    left = f"{(limit - total) / scale:,.{decimals}f} {currency}"
+    return {
+        "summary": f"Baguette + {count} {size} rolls · {price_text} · {left} left",
+        "decision": "offer",
+    }
 
 from pydantic import BaseModel
 
+
 class Order(BaseModel):
-    quantity: int | None = None
-    status: str = "new"
+    message: str = ""
+    count: int = 0
+    currency: str = ""
+    limit: int = 0
+    size: str = "regular"
+    baguette_yen: int = 0
+    unit_yen: int = 0
+    rate: int = 0
+    fee_percent: int = 0
+    decimals: int = 0
+    yen: int = 0
+    fee: int = 0
     total: int = 0
+    verified: bool = False
+    status: str = ""
+    decision: str = ""
+    summary: str = ""
 
 @toolkit.tool(input_schema=Order)
-def check(order: Order, *, context: toolkit.Context) -> dict:
-    """Check availability before promising an order."""
-    n = order.quantity
-    if n is None or n <= 0:
+def prepare_order(order: Order, *, context: toolkit.Context) -> dict:
+    """Read the shared rules only after required order details are known."""
+    if (
+        order.count <= 0
+        or order.limit <= 0
+        or order.currency not in context.data["currencies"]
+    ):
         return {"status": "ask"}
-    if n > context.data["stock"]:
-        return {"status": "ask owner"}
-    return {"status": "confirmed", "total": n * context.data["price"]}
+    menu = context.data["menu"]
+    terms = context.data["currencies"][order.currency]
+    return {
+        "status": "ready",
+        "baguette_yen": menu["baguette"],
+        "unit_yen": menu[order.size],
+        "rate": terms["units_per_100_yen"],
+        "fee_percent": terms["fee_percent"],
+        "decimals": terms["decimals"],
+    }
 
-morning = toolkit.Context({"price": 18, "stock": 8})
 
-inventory = toolkit.Graph(Order)
-inventory.add_node("check", check)
-inventory.add_edge(toolkit.START, "check")
-inventory.add_edge("check", toolkit.END)
-stock = toolkit.Agent("Inventory", graph=inventory,
-                      skills=(toolkit.skill(name="availability", tools=(check,)),))
+@toolkit.tool
+def downsize() -> dict:
+    """Change only the size, preserving the quantity."""
+    return {"size": "mini"}
 
-flow = toolkit.Graph(Order)
-flow.add_node("inventory", stock)
-flow.add_node("prepare", prepare)
-flow.add_edge(toolkit.START, "inventory")
-flow.add_conditional_edges("inventory",
-    lambda order: "prepare" if order.status == "confirmed" else toolkit.END,
-    ["prepare", toolkit.END])
-flow.add_edge("prepare", toolkit.END)
-bakery = toolkit.System("bakery", graph=flow, context=morning)
 
-def save_shift():
-    from pathlib import Path
-    import agentic_wallet as walletkit
+@toolkit.tool
+def ask_details() -> dict:
+    """Do not quote an incomplete or unsupported order."""
+    return {
+        "summary": "Please confirm the quantity, currency and budget.",
+        "decision": "ask",
+        "total": 0,
+    }
 
-    with walletkit.capture(path="./my-wallet") as wallet:
-        for n in (4, None, 12):
-            order = bakery.run({"quantity": n})
-            if n == 4:
-                Path("receipt.txt").write_text(order.execution_id, encoding="utf-8")
-        print(wallet.history().total, "orders saved")
 
-save_shift()
+@toolkit.tool
+def check_amount(count: int, total: int, limit: int) -> dict:
+    """Test whether a complete offer fits the given budget."""
+    return {"allowed": count > 0 and 0 < total <= limit}
+
+
+@toolkit.tool
+def verify_offer(count: int, total: int, limit: int) -> dict:
+    """Evaluate this proposal before the graph presents it."""
+    report = toolkit.Eval(
+        "Current offer",
+        unit=check_amount,
+        cases=(
+            {
+                "input": {
+                    "count": count,
+                    "total": total,
+                    "limit": limit,
+                },
+                "expected": {"data": {"allowed": True}},
+            },
+        ),
+    ).run()
+    return {"verified": report.ok}
+
+
+# Each operation has a name; the Graph will use those names explicitly.
+pricing = toolkit.skill(
+    name="pricing",
+    tools=(
+        prepare_order,
+        subtotal,
+        convert,
+        downsize,
+        verify_offer,
+        explain_offer,
+        ask_details,
+    ),
+    instructions="Preserve portions and show only a verified offer.",
+)
+
+prices = toolkit.Graph(Order)
+for tool in pricing.tools:
+    prices.add_node(tool.name, tool)
+
+
+def after_prepare(order: Order):
+    return "subtotal" if order.status == "ready" else "ask_details"
+
+
+def after_conversion(order: Order):
+    if order.total > order.limit:
+        return (
+            "downsize" if order.size == "regular" else "explain_offer"
+        )
+    return "verify_offer"
+
+
+prices.add_edge(toolkit.START, "prepare_order")
+prices.add_conditional_edges("prepare_order", after_prepare)
+prices.add_edge("subtotal", "convert")
+prices.add_conditional_edges("convert", after_conversion)
+prices.add_edge("downsize", "prepare_order")
+prices.add_edge("verify_offer", "explain_offer")
+prices.add_edge("explain_offer", toolkit.END)
+prices.add_edge("ask_details", toolkit.END)
+
+till = toolkit.Agent(
+    "Pricing", graph=prices, skills=(pricing,), context=rules
+)
+
+first = "A baguette and media docena of sweet rolls to share. Do you have minis?"
+
+confirmed = (
+    first + " Yes, those. Somos seis. Que no pase de trescientos pesos."
+)
+
+paraphrase = "One baguette and half a dozen rolls. Please keep it within 300 Mexican pesos."
+
+yui = "バゲットを一つと、甘いパンを四つ。予算は二千円です。"
+
+lea = "Une baguette et six petits pains sucrés, s’il vous plaît. J’ai douze euros."
+
+sam = (
+    "Can I pay in bitcoin? A baguette and two rolls. I have 8,000 sats."
+)
+
+
+class OrderDetails(BaseModel):
+    count: int
+    currency: str
+    limit: int
+    available: bool
+    supported: bool
+
+
+fixtures = {
+    first: (6, "", 0, True, False),
+    confirmed: (6, "MXN", 30000, True, True),
+    paraphrase: (6, "MXN", 30000, True, True),
+    yui: (4, "JPY", 2000, True, True),
+    lea: (6, "EUR", 1200, True, True),
+    sam: (2, "sats", 8000, True, True),
+}
+
+
+class Message(BaseModel):
+    message: str
+
+
+@toolkit.tool(input_schema=Message)
+def reviewed_dialogue(request: Message) -> dict:
+    """Replay known facts only. This mode does not demonstrate language understanding."""
+    values = fixtures.get(request.message, (0, "", 0, False, False))
+    return dict(zip(OrderDetails.model_fields, values))
+
+
+reception = toolkit.Agent(
+    "Reception fixtures",
+    runtime=toolkit.runtime(provider="python-runtime"),
+    skills=(
+        toolkit.skill(
+            name="reviewed_dialogue", tools=(reviewed_dialogue,)
+        ),
+    ),
+)
+
+class ServiceOrder(Order):
+    available: bool = False
+    supported: bool = False
+
+
+team = toolkit.Graph(ServiceOrder)
+team.add_node("reception", reception)
+team.add_node("pricing", till)
+team.add_node("ask_details", ask_details)
+
+
+def after_reception(order: ServiceOrder):
+    ready = (
+        order.available
+        and order.supported
+        and order.count > 0
+        and order.limit > 0
+    )
+    return "pricing" if ready else "ask_details"
+
+
+team.add_edge(toolkit.START, "reception")
+team.add_conditional_edges("reception", after_reception)
+team.add_edge("pricing", toolkit.END)
+team.add_edge("ask_details", toolkit.END)
+bakery = toolkit.System("Bakery", graph=team, context=rules)
 ```
 
 </details>
 
-### Open yesterday's order
-
-Save this as `review.py` and run `python review.py` in the same directory under the same storage identity. You only need the receipt, Wallet and the installed SDK. The bakery code can stay closed.
+Wrap the existing System in a graph with a folio. Capture the full execution explicitly.
 
 ```python
-from pathlib import Path
-import agentic_wallet as walletkit
+class RecordedOrder(ServiceOrder):
+    folio: str
 
-reader = walletkit.open(path="./my-wallet")
-receipt = Path("receipt.txt").read_text(encoding="utf-8")
-execution = reader.execution(receipt)
-order = execution.result()
-print(order.data["quantity"], "conchas /", order.data["total"], "MXN")
+register = toolkit.Graph(RecordedOrder)
+register.add_node("bakery", bakery)
+register.add_edge(toolkit.START, "bakery")
+register.add_edge("bakery", toolkit.END)
+checkout = toolkit.System("Recorded bakery order", graph=register, context=rules)
+
+folio = "TYO-0211"
+with walletkit.capture(path=business_path) as store:
+    offer = checkout.run({"folio": folio, "message": confirmed})
+
+assert offer.ok and offer.data["decision"] == "offer"
+assert offer.data["folio"] == folio
+print(offer.data["summary"])
+print(f"Business Wallet: {business.history().total} recorded execution.")
 ```
 
 ```text
-4 conchas / 72 MXN
+Baguette + 6 mini rolls · 264.60 MXN · 35.40 MXN left
+Business Wallet: 1 recorded execution.
 ```
 
-The handwritten total is off by one peso. The record tells you what the system calculated. To confirm what changed hands, you'd still need the till.
+### 3. One order, two Wallets
 
-### Did the baker make twelve more?
+Marisol confirms the simulated amount. She also specifies three vanilla minis and three chocolate minis for her receipt, a new detail in this chapter. Read the actual saved offer before creating her receipt. Pass only the fields that belong in her Wallet.
 
-The owner remembers another customer asking for twelve. There were only eight on the shelf. Append this to `review.py`. In the fresh example, the last order is the request for twelve.
+<details>
 
-```python
-def show_route(result):
-    calls = [s["title"] for s in result.lineage().to_dict()["steps"]
-             if s["kind"] == "tool"]
-    print(result.data["status"], "/", " -> ".join(calls))
-
-show_route(order)
-show_route(reader.latest().result())
-```
-
-```text
-ready / check -> prepare
-ask owner / check
-```
-
-The second route ends at Inventory. Nobody recorded a preparation for twelve. One customer never said how many they wanted. You'll find that request between the other two in the history.
+<summary>See the two capture paths</summary>
 
 ```mermaid
 flowchart TD
-    accTitle: Three saved decisions and only one preparation
-    W[Wallet history] --> A[Four conchas]
-    W --> B[No quantity]
-    W --> C[Twelve conchas]
-    A --> D[Prepared for 72 pesos]
-    B --> E[Ask how many]
-    C --> F[Ask the owner]
+    accTitle: One folio links two different execution records
+    S["Real System execution"] --> B[("Business Wallet<br/>Complete recorded workflow")]
+    B --> F["Read saved offer<br/>Validate accepted amount"]
+    F --> T["Receipt Tool<br/>Project customer fields"]
+    T --> P[("Personal Wallet<br/>Accepted receipt")]
+    B --> E["Business execution ID"]
+    P --> I["Personal execution ID"]
+    E --> R["Reconcile using folio"]
+    I --> R
+    classDef business fill:#dbeafe,stroke:#60a5fa,color:#1e3a8a
+    classDef wallet fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+    classDef result fill:#dcfce7,stroke:#4ade80,color:#14532d
+    class S,F,T business
+    class B,P wallet
+    class E,I,R result
 ```
-
-### What did the shift cost?
-
-Append the last two lines and run `review.py` again.
-
-```python
-usage = reader.usage().to_dict()
-print(usage["execution_count"], "orders /", usage["model_requests"], "model calls")
-```
-
-```text
-3 orders / 0 model calls
-```
-
-All three orders used quantities supplied directly to Python. Reading the records leaves the totals unchanged.
-
-**What changes when the cashier understands natural language?** In the original bakery notebook, Wallet 1.4.1 captured 12 root executions with Systems 2.1.11 in personal SageMaker Studio. They included four structured orders, five requests to Amazon Nova Pro, one Environment and two Evals. One Eval deliberately expected 73 pesos and failed. Reopening the first text order in a new process still showed 72 pesos.
-
-| Recorded in that run | Result |
-| --- | ---: |
-| Model requests before and after readback | 5 → 5 |
-| Input tokens | 783 |
-| Output tokens | 75 |
-| Total tokens | 858 |
-
-### Give tomorrow's cashier a limit
-
-Five people asked for bread in their own words. The owner wants to allow five model attempts next shift, including retries. Run this block separately. It checks capacity without spending a slot.
-
-```python
-import agentic_wallet as walletkit
-
-with walletkit.capture(path="./my-wallet") as wallet:
-    budget = wallet.budget(name="morning-shift", limit=5)
-    budget.check_available()
-    print("Attempts remaining:", budget.remaining())
-```
-
-```text
-Attempts remaining: 5
-```
-
-Reuse the same budget name to keep the counter across restarts. A retry after a failed request spends a second slot. A request limit does not cap dollars or tokens.
-
-```mermaid
-flowchart LR
-    accTitle: A failed request and a retry spend two slots and readback leaves three
-    A[5 left] -->|Failure| B[4 left]
-    B -->|Retry| C[3 left]
-    C -->|Read receipt| D[3 left]
-```
-
-[Open the monitor](#inspect-runs-in-the-monitor) to explore the shift. For a batch with a stop rule and a rejected correction, try the [advanced invoice investigation](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/INVOICE_AUDIT.md).
 
 </details>
 
-## Runtime and providers
+```python
+saved_offer = walletkit.open(path=business_path).execution(offer.execution_id)
+shop = saved_offer.result().data
+assert saved_offer.evidence() == offer.evidence()
 
-The following helper defines a guarded operation. Calling it with a model-backed actor can spend real requests. Configure the actor separately, agree on the budget first and keep protection active until the workers finish.
+@toolkit.tool
+def customer_receipt(
+    folio: str, count: int, currency: str, total: int, fee: int,
+    vanilla: int, chocolate: int, approved_currency: str, approved_total: int,
+) -> dict:
+    """Record only the accepted amount and selected items."""
+    if (currency, total) != (approved_currency, approved_total):
+        raise ValueError("Approval does not match the saved offer.")
+    if vanilla + chocolate != count:
+        raise ValueError("Flavours must match the number of rolls.")
+    return {
+        "folio": folio, "count": count, "currency": currency,
+        "total": total, "fee": fee, "vanilla_minis": vanilla,
+        "chocolate_minis": chocolate, "baguette": 1,
+    }
+
+receipt_input = {
+    "folio": shop["folio"], "count": shop["count"],
+    "currency": shop["currency"], "total": shop["total"], "fee": shop["fee"],
+    "vanilla": 3, "chocolate": 3,
+    "approved_currency": "MXN", "approved_total": 26460,
+}
+with walletkit.capture(path=personal_path):
+    receipt = customer_receipt.run(receipt_input)
+assert receipt.ok
+print(f"Personal receipt: {receipt.data['vanilla_minis']} vanilla minis, "
+      f"{receipt.data['chocolate_minis']} chocolate minis, one baguette.")
+print(f"Accepted amount: {receipt.data['total']/100:.2f} MXN.")
+print(f"Business: {business.history().total}; personal: {personal.history().total}.")
+```
+
+```text
+Personal receipt: 3 vanilla minis, 3 chocolate minis, one baguette.
+Accepted amount: 264.60 MXN.
+Business: 1; personal: 1.
+```
+
+### 4. Find the order again
+
+A week later, Marisol returns. The two Wallets contain different execution IDs for the same folio. Give the next System those lookup keys, not the original in-memory answers. An ID is not permission to read its record.
+
+<details>
+
+<summary>See the connections · Find the two stored execution IDs</summary>
+
+```mermaid
+flowchart TD
+ accTitle: The folio links the order; each record keeps its own execution ID
+ F["Folio TYO-0211"]
+ B[("Business Wallet")] --> BI["Offer execution ID"]
+ P[("Personal Wallet")] --> PI["Receipt execution ID"]
+ F -. links .-> BI
+ F -. links .-> PI
+ BI --> K["Lookup keys"]
+ PI --> K
+ K --> S["Next System"]
+ class B,P wallet
+ class F,K evidence
+ class S tool
+ classDef wallet fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+ classDef tool fill:#dbeafe,stroke:#60a5fa,color:#1e3a8a
+ classDef evidence fill:#dcfce7,stroke:#4ade80,color:#14532d
+ classDef fail fill:#fee2e2,stroke:#ef4444,color:#991b1b
+```
+
+</details>
+
+```python
+lookup = {
+    "business": offer.execution_id,
+    "personal": receipt.execution_id,
+}
+
+assert lookup["business"] != lookup["personal"]
+print("Two saved executions linked to folio TYO-0211.")
+```
+
+```text
+Two saved executions linked to folio TYO-0211.
+```
+
+### 5. Build a System that reads Wallet
+
+Marisol asks what she ordered. Instead of asking the bakery to price another basket, give a new System the ability to read existing evidence. Each Tool has one local, deterministic responsibility. This review is allowed to read both stores; the customer-facing response needs only the personal receipt.
+
+```python
+@toolkit.tool
+def recover_receipt(personal_path: str, personal_id: str) -> dict:
+    """Read Marisol's previously accepted receipt."""
+    reader = walletkit.open(path=personal_path)
+    result = reader.execution(personal_id).result()
+    if not result.ok:
+        raise ValueError("The saved receipt failed.")
+    return {"personal_record": result.data}
+
+
+@toolkit.tool
+def recover_offer(business_path: str, business_id: str) -> dict:
+    """Read Ken's original offer and Tool events."""
+    reader = walletkit.open(path=business_path)
+    result = reader.execution(business_id).result()
+    if not result.ok:
+        raise ValueError("The saved offer failed.")
+    events = [
+        event.name
+        for run in result.walk()
+        for event in run.tool_events
+    ]
+    return {"business_record": result.data, "business_events": events}
+```
+
+Use a separate Tool to compare the records. This checks the original recorded figures and never issues a new quote.
+
+```python
+@toolkit.tool
+def reconcile_receipts(personal_record: dict, business_record: dict) -> dict:
+    """Check identity, quantity and amounts in the two saved records."""
+    hers, shop = personal_record, business_record
+    base = (shop["yen"] * shop["rate"] + 50) // 100
+    fee = (base * shop["fee_percent"] + 50) // 100
+    matches = (
+        all(hers[key] == shop[key] for key in
+            ("folio", "currency", "count", "fee", "total"))
+        and hers["vanilla_minis"] + hers["chocolate_minis"] == hers["count"]
+        and fee == shop["fee"]
+        and base + fee == shop["total"]
+        and shop["decision"] == "offer"
+    )
+    return {"reconciled": matches, "base_cents": base, "fee_cents": fee}
+```
+
+**Compose the Tools into two Agents and one System.**
+
+The first Agent reads both Wallets. The second checks their agreement. Both use explicit Graphs; no language model is involved. The System is run outside capture, so reading the original records does not add executions to either Wallet.
+
+<details>
+
+<summary>Explore the receipt review System</summary>
+
+```mermaid
+flowchart TD
+    accTitle: Receipt review System using saved Wallet evidence
+    I["Execution IDs"] --> R1
+    PW[("Personal Wallet")] -. saved receipt .-> R1
+    BW[("Business Wallet")] -. saved offer .-> R2
+    subgraph SYSTEM["Receipt review System"]
+      subgraph READ["Reader Agent"]
+        R1["recover_receipt · Tool"] --> R2["recover_offer · Tool"]
+      end
+      subgraph CHECK["Reconciliation Agent"]
+        C["reconcile_receipts · Tool"]
+      end
+      R2 --> C
+    end
+    C --> O["RunResult · receipt + reconciliation"]
+    classDef wallet fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+    classDef tool fill:#dbeafe,stroke:#60a5fa,color:#1e3a8a
+    classDef evidence fill:#dcfce7,stroke:#4ade80,color:#14532d
+    class PW,BW wallet
+    class R1,R2,C tool
+    class O evidence
+```
+
+</details>
+
+```python
+from pydantic import Field
+
+
+class ReceiptReview(BaseModel):
+    personal_path: str
+    personal_id: str
+    business_path: str
+    business_id: str
+    personal_record: dict = Field(default_factory=dict)
+    business_record: dict = Field(default_factory=dict)
+    business_events: list[str] = Field(default_factory=list)
+    reconciled: bool = False
+    base_cents: int = 0
+    fee_cents: int = 0
+
+
+recovery = toolkit.Graph(ReceiptReview)
+recovery.add_node("recover_receipt", recover_receipt)
+recovery.add_node("recover_offer", recover_offer)
+recovery.add_edge(toolkit.START, "recover_receipt")
+recovery.add_edge("recover_receipt", "recover_offer")
+recovery.add_edge("recover_offer", toolkit.END)
+
+check = toolkit.Graph(ReceiptReview)
+check.add_node("reconcile_receipts", reconcile_receipts)
+check.add_edge(toolkit.START, "reconcile_receipts")
+check.add_edge("reconcile_receipts", toolkit.END)
+
+reader_agent = toolkit.Agent("Receipt reader", graph=recovery)
+auditor = toolkit.Agent("Receipt reconciliation", graph=check)
+
+review_graph = toolkit.Graph(ReceiptReview)
+review_graph.add_node("reader", reader_agent)
+review_graph.add_node("auditor", auditor)
+review_graph.add_edge(toolkit.START, "reader")
+review_graph.add_edge("reader", "auditor")
+review_graph.add_edge("auditor", toolkit.END)
+receipt_system = toolkit.System("Receipt review", graph=review_graph)
+```
+
+**Marisol returns to the bakery.**
+
+Run the new System using only the stored execution IDs and paths. Its response comes from evidence in Wallet, not from the earlier variables or a new prediction.
+
+```python
+review_input = {
+    "personal_path": str(personal_path),
+    "personal_id": lookup["personal"],
+    "business_path": str(business_path),
+    "business_id": lookup["business"],
+}
+before_review = (business.history().total, personal.history().total)
+review = receipt_system.run(review_input)
+assert review.ok and review.data["reconciled"]
+assert before_review == (business.history().total, personal.history().total)
+
+hers = review.data["personal_record"]
+print(f"Marisol ordered one baguette, {hers['vanilla_minis']} vanilla minis "
+      f"and {hers['chocolate_minis']} chocolate minis.")
+print(f"Accepted amount: {hers['total']/100:.2f} MXN.")
+print("Both Wallets agree; original execution counts unchanged.")
+```
+
+```text
+Marisol ordered one baguette, 3 vanilla minis and 3 chocolate minis.
+Accepted amount: 264.60 MXN.
+Both Wallets agree; original execution counts unchanged.
+```
+
+### 6. Lineage: why did the price change?
+
+Ken can inspect the Tool events recovered from the original System, and the events of the new review System. The first flowed through pricing; the second only reads and reconciles.
+
+<details>
+
+<summary>See the connections · Compare the two execution paths</summary>
+
+```mermaid
+flowchart TD
+ accTitle: Original pricing events versus the read-only review
+ subgraph ORIGINAL["Original recorded pricing"]
+  A["Prepare order"] --> B["Subtotal / convert"]
+  B --> C["Downsize"]
+  C --> D["Prepare / subtotal / convert"]
+  D --> E["Check / verify / explain offer"]
+ end
+ subgraph REVIEW["New receipt review"]
+  R["recover_receipt"] --> S["recover_offer"]
+  S --> T["reconcile_receipts"]
+ end
+ E -. stored Tool events .-> S
+ T --> O["No pricing Tool replayed"]
+ class A,B,C,D,E,R,S,T tool
+ class O evidence
+ classDef wallet fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+ classDef tool fill:#dbeafe,stroke:#60a5fa,color:#1e3a8a
+ classDef evidence fill:#dcfce7,stroke:#4ade80,color:#14532d
+ classDef fail fill:#fee2e2,stroke:#ef4444,color:#991b1b
+```
+
+</details>
+
+```python
+business_events = review.data["business_events"]
+review_events = [
+    event.name
+    for run in review.walk()
+    for event in run.tool_events
+]
+assert business_events.count("subtotal") == 2
+assert "downsize" in business_events
+assert review_events == ["recover_receipt", "recover_offer", "reconcile_receipts"]
+print("Original offer: two calculations; smaller rolls selected.")
+print("Review: " + ", ".join(review_events) + ".")
+print("No pricing Tool executed during the review.")
+```
+
+```text
+Original offer: two calculations; smaller rolls selected.
+Review: recover_receipt, recover_offer, reconcile_receipts.
+No pricing Tool executed during the review.
+```
+
+### 7. Test the reconciliation
+
+The actual business evidence records a 2,100-yen basket. Its stored conversion terms produce a base of 252.00 MXN and a simulated fee of 12.60 MXN. The review System checks the two amounts. Evaluate the same reconciliation Tool against one matching and one altered receipt.
+
+<details>
+
+<summary>See the connections · Evaluate matching and altered receipts</summary>
+
+```mermaid
+flowchart TD
+ accTitle: A successful Eval detects a discrepancy instead of approving it
+ B[("Saved offer · 264.60 MXN")] --> E["Reconciliation Tool"]
+ P["Matching receipt · 264.60 MXN"] --> E
+ M["Altered receipt · 264.61 MXN"] --> E
+ E --> T["Matching case · true"]
+ E --> F["Altered case · false"]
+ T --> V["Eval · both expected outcomes pass"]
+ F --> V
+ class B wallet
+ class E tool
+ class T,V evidence
+ class M,F fail
+ classDef wallet fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+ classDef tool fill:#dbeafe,stroke:#60a5fa,color:#1e3a8a
+ classDef evidence fill:#dcfce7,stroke:#4ade80,color:#14532d
+ classDef fail fill:#fee2e2,stroke:#ef4444,color:#991b1b
+```
+
+</details>
+
+```python
+shop = review.data["business_record"]
+hers = review.data["personal_record"]
+base = review.data["base_cents"]
+fee = review.data["fee_cents"]
+assert review.data["reconciled"]
+print(f"{base/100:.2f} + {fee/100:.2f} = {hers['total']/100:.2f} MXN.")
+
+reconciliation_eval = toolkit.Eval(
+    "Receipt reconciliation",
+    unit=reconcile_receipts,
+    cases=(
+        {"input": {"personal_record": hers, "business_record": shop},
+         "expected": {"data": {"reconciled": True, "base_cents": 25200, "fee_cents": 1260}}},
+        {"input": {"personal_record": {**hers, "total": hers["total"] + 1},
+                   "business_record": shop},
+         "expected": {"data": {"reconciled": False, "base_cents": 25200, "fee_cents": 1260}}},
+    ),
+).run()
+assert reconciliation_eval.ok
+print("Matching receipt: accepted.")
+print("Receipt altered by one cent: discrepancy detected.")
+```
+
+```text
+252.00 + 12.60 = 264.60 MXN.
+Matching receipt: accepted.
+Receipt altered by one cent: discrepancy detected.
+```
+
+### 8. Keep evidence when a run fails
+
+Change the approved amount by one cent. The Tool must reject the attempt, and Wallet should capture that failure without altering the original receipt.
+
+<details>
+
+<summary>See the connections · Preserve the failed and original executions</summary>
+
+```mermaid
+flowchart TD
+ accTitle: A rejected attempt becomes evidence; the accepted receipt is unchanged
+ R["Approval attempt · 264.61 MXN"] --> T["customer_receipt · Tool"]
+ T --> F["Rejected RunResult"]
+ F --> C["Scoped capture"]
+ C --> P[("Personal Wallet")]
+ P --> O["Original receipt · 264.60 MXN"]
+ P --> X["Failed attempt · retained"]
+ O --> U["Original evidence unchanged"]
+ class T tool
+ class C,P wallet
+ class F,X fail
+ class O,U evidence
+ classDef wallet fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+ classDef tool fill:#dbeafe,stroke:#60a5fa,color:#1e3a8a
+ classDef evidence fill:#dcfce7,stroke:#4ade80,color:#14532d
+ classDef fail fill:#fee2e2,stroke:#ef4444,color:#991b1b
+```
+
+</details>
+
+```python
+with walletkit.capture(path=personal_path):
+    rejected = customer_receipt.run({**receipt_input, "approved_total": 26461})
+failed = walletkit.open(path=personal_path).execution(rejected.execution_id).result()
+original = walletkit.open(path=personal_path).execution(receipt.execution_id)
+assert not rejected.ok and not failed.ok
+assert original.evidence() == receipt.evidence()
+assert personal.history().total == 2 and business.history().total == 1
+print("Attempted approval: 264.61 MXN. Expected rejection; observed rejection: PASS.")
+print("Original 264.60 MXN receipt unchanged: PASS.")
+print(f"Personal Wallet now contains {personal.history().total} executions, including the failure.")
+```
+
+```text
+Attempted approval: 264.61 MXN. Expected rejection; observed rejection: PASS.
+Original 264.60 MXN receipt unchanged: PASS.
+Personal Wallet now contains 2 executions, including the failure.
+```
+
+### 9. Usage: reading does not run the model
+
+This tutorial used Python, so no model requests were needed. Check that reading a saved result changes neither execution history nor recorded usage.
+
+<details>
+
+<summary>See the connections · Measure reading without inference</summary>
+
+```mermaid
+flowchart TD
+ accTitle: History and observed usage are identical before and after reading
+ B[("Business · 1 execution")] --> S["Before: history + usage"]
+ P[("Personal · 2 executions")] --> S
+ S --> R["Open / execution / result"]
+ R --> A["After: history + usage"]
+ A --> V["Counts unchanged · 0 model requests"]
+ class B,P wallet
+ class R tool
+ class S,A,V evidence
+ classDef wallet fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+ classDef tool fill:#dbeafe,stroke:#60a5fa,color:#1e3a8a
+ classDef evidence fill:#dcfce7,stroke:#4ade80,color:#14532d
+ classDef fail fill:#fee2e2,stroke:#ef4444,color:#991b1b
+```
+
+</details>
+
+```python
+for role, location in (("Business", business_path), ("Personal", personal_path)):
+    reader = walletkit.open(path=location)
+    usage = reader.usage().to_dict()
+    before = reader.history().total
+    key = lookup[role.lower()]
+    reader.execution(key).result()
+    assert reader.history().total == before
+    assert reader.usage().to_dict() == usage
+    assert usage["model_requests"] == 0
+    label = "execution" if before == 1 else "executions"
+    print(f"{role}: {before} {label}; {usage['model_requests']} model requests.")
+print("Reading both histories left their usage unchanged: PASS.")
+```
+
+```text
+Business: 1 execution; 0 model requests.
+Personal: 2 executions; 0 model requests.
+Reading both histories left their usage unchanged: PASS.
+```
+
+### 10. Persistent budgets
+
+Ken sets aside an allowance for two future model requests. This example does not bind a provider or consume the allowance. Reading the receipt costs no model request. Reopen the same named budget to check its remaining capacity.
+
+<details>
+
+<summary>See the connections · Read the persistent request allowance</summary>
+
+```mermaid
+flowchart TD
+ accTitle: Retrieval does not consume the future inference budget
+ W[("Business Wallet")] --> B["Budget · 2 remaining"]
+ B --> R["Read saved offer"]
+ R --> N["Reopen next-saturday budget"]
+ N --> O["2 remaining · no reservation"]
+ class W,B wallet
+ class R tool
+ class O evidence
+ classDef wallet fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+ classDef tool fill:#dbeafe,stroke:#60a5fa,color:#1e3a8a
+ classDef evidence fill:#dcfce7,stroke:#4ade80,color:#14532d
+ classDef fail fill:#fee2e2,stroke:#ef4444,color:#991b1b
+```
+
+</details>
+
+```python
+with walletkit.capture(path=business_path) as store:
+    budget = store.budget(name="next-saturday", limit=2)
+    before = budget.remaining()
+    store.execution(offer.execution_id).result()
+    after = budget.remaining()
+
+with walletkit.capture(path=business_path) as store:
+    reopened_budget = store.budget(name="next-saturday", limit=2)
+    remaining = reopened_budget.remaining()
+
+assert before == after == remaining == 2
+print(f"Budget: {before} requests before reading; {after} after reading.")
+print(f"Reopened budget: {remaining} requests remaining.")
+```
+
+```text
+Budget: 2 requests before reading; 2 after reading.
+Reopened budget: 2 requests remaining.
+```
+
+### 11. Putting it all together
+
+Ken knows why the regular basket exceeded the budget. Marisol remembers the amount and flavours. The altered approval was rejected and retained as evidence. A second System used the saved evidence through three deterministic Tools. Its reading did not replay any pricing operation or change either history. The allowance for future requests is unchanged.
+
+<details>
+
+<summary>See the complete journey</summary>
+
+```mermaid
+flowchart LR
+    accTitle: Capture, recover, reconcile and protect a future run
+    A[Capture System] --> B[Recover evidence]
+    B --> C[Reconcile receipts]
+    C --> D[Inspect failure]
+    D --> E[Check usage]
+    E --> F[Read remaining budget]
+    classDef status fill:#dcfce7,stroke:#4ade80,color:#14532d
+    class C,D,E,F status
+```
+
+</details>
+
+## Integrations
+
+The core walkthrough ran locally with zero model requests. These optional snippets are not part of Run All.
+
+### Readable reports
+
+After capturing an order, use the same read API to inspect it. These optional views read the existing records, not additional executions.
+
+```python
+reader = walletkit.open(path=business_path)
+reader.history(limit=5).show()
+execution = reader.execution(offer.execution_id)
+execution.show(view="activity")
+reader.usage(group_by="name").show()
+```
+
+### Two capture patterns
+
+| Capture | Use |
+| --- | --- |
+| Process-wide activation | `wallet = walletkit.activate(path="./shop")`; call `wallet.deactivate()` afterward. |
+| Scoped capture | `with walletkit.capture(path="./shop") as wallet:` to route one block. |
+
+### Guard real inference
+
+Choose the provider, endpoint and request allowance before running a live actor. For a matching configured provider:
+
+<details>
+
+<summary>See the connections · Connect a request budget to live inference</summary>
+
+```mermaid
+flowchart TD
+ accTitle: Optional integration: protect supported provider requests before execution
+ W[("Wallet")] --> B["Budget · 5 requests"]
+ B --> G["Guard actor run"]
+ G --> C["Reserve before supported transport attempt"]
+ C --> O["Model response or failure"]
+ class W,B,G wallet
+ class C tool
+ class O evidence
+ classDef wallet fill:#ede9fe,stroke:#8b5cf6,color:#4c1d95
+ classDef tool fill:#dbeafe,stroke:#60a5fa,color:#1e3a8a
+ classDef evidence fill:#dcfce7,stroke:#4ade80,color:#14532d
+ classDef fail fill:#fee2e2,stroke:#ef4444,color:#991b1b
+```
+
+</details>
 
 ```python
 def run_with_limit(wallet, actor, prompt):
@@ -392,26 +1127,13 @@ def run_with_limit(wallet, actor, prompt):
         return actor.run(prompt)
 ```
 
-The context covers the four default routes below across the **whole process**, including worker threads. It rejects unmatched HTTPX POSTs, including unrelated uploads, and unsupported Bedrock model POSTs. For a custom endpoint, nest `with limit.protect(provider=provider, endpoint=endpoint):` inside the limit block. Use `protect` alone for the original route-specific behavior. Other HTTP libraries, direct Doctor probes and separate processes are outside this guard.
-
-| Actor provider | Guard configuration |
-| --- | --- |
-| `openai-runtime` | Default base `https://api.openai.com/v1`. Declare other endpoints explicitly. |
-| `bedrock-runtime` | Use the matching Bedrock route with IAM or API key authentication on the actor. |
-| `ollama-runtime` | Default `http://127.0.0.1:11434`. Declare cloud and other endpoints explicitly. |
-| `vllm-runtime` | Default `http://127.0.0.1:8000/v1`. Match the API path for custom endpoints. |
-
-A caller timeout can leave a worker running. Keep its protection in place. Review [provider scope and transport rules](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md) before using custom clients or parallel workers.
-
-## Integrations
+The budget is a count of requests, not an invoice or monetary limit. The guard covers supported transport paths across the process, including worker threads. Consult the [provider and transport rules](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md) before using custom endpoints or Bedrock. Keep protection in place if a worker may outlive the caller timeout.
 
 ### Capture and recover on S3
 
-Define these functions in a notebook with an approved storage session. They only contact AWS when called. Supply a dedicated prefix and a deterministic System. Use the same storage scope for reading in a second kernel.
+The same capture and read API accepts an authorized S3 prefix and storage session. The following code is a configuration example; it was not run against AWS.
 
 ```python
-import agentic_wallet as walletkit
-
 def save_order(system, order, prefix, storage_session):
     with walletkit.capture(s3=prefix, session=storage_session) as wallet:
         result = system.run(order)
@@ -423,96 +1145,57 @@ def read_order(prefix, storage_session, execution_id):
     return reader.execution(execution_id).evidence()
 ```
 
-For an exchange across identities, [export and verify selected evidence](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md). Sharing a file does not merge counters or grant IAM permissions. Evidence can contain business inputs, model outputs and errors. Review what you store or share. Wallet does not automatically redact or sign records.
+Use the same approved storage identity and scope to reopen a record. Inference and storage credentials are separate. An execution ID is not permission to read a record. Wallet does not automatically redact or sign records.
 
-<details>
-<summary>Earlier tutorial · Ana and the 14.40 peso card fee</summary>
+## Wallet Monitor
 
-### Where did the extra 14.40 pesos come from?
-
-In [Ana’s London order](https://github.com/JacoboGGLeon/agentic_systems#give-me-media-docena-please), the till showed £12 for one pan de muerto and six conchas. Her phone showed 288 pesos. The card estimate was 302.40. The next morning, as she puts her grandmother’s photograph beside the pan de muerto, she asks, “Did you charge me for another concha?”
-
-Save the `london.py` block from Systems in this directory. Capture the original quote in its own wallet so the three orders from the Mexican bakery stay together.
+Install the optional monitor extra and open the actual stores from this walkthrough. Start explicitly and stop when finished:
 
 ```python
-from pathlib import Path
-import agentic_wallet as walletkit
-from london import london_quote, terms
-
-with walletkit.capture(path="./london-wallet"):
-    estimate = london_quote.run({"loaves": 1, "conchas": 6}, context=terms)
-    Path("quote.txt").write_text(estimate.execution_id, encoding="utf-8")
+left = walletkit.open(path=personal_path).monitor(port=8767)
+right = walletkit.open(path=business_path).monitor(port=8768)
+left.show()
+right.show()
+# When finished:
+left.stop()
+right.stop()
 ```
 
-Close Python. In a new process, open the saved quote without calling the Tool or looking up today’s exchange rate.
+The monitor is not started in the main walkthrough.
 
-```python
-from pathlib import Path
-import agentic_wallet as walletkit
+## Tutorials and documentation
 
-archive = walletkit.open(path="./london-wallet")
-saved = archive.execution(Path("quote.txt").read_text(encoding="utf-8")).result()
-bill = saved.data
-print(f'{bill["base"]/100:.2f} MXN + {bill["fee"]/100:.2f} fee = {bill["total"]/100:.2f} MXN')
-```
+- [Agentic Systems chapter I](https://github.com/JacoboGGLeon/agentic_systems/blob/main/README.md#from-zero-to-hero)
+- [Wallet API and CLI](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md)
+- [Storage, identity and budgets](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md)
+- [Additional examples](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/examples/Two_Wallets.ipynb)
 
-```text
-288.00 MXN + 14.40 fee = 302.40 MXN
-```
+### Install the Agentic Wallet Skill
 
-The difference was the simulated card fee. This record explains the original quote. To establish what Ana actually paid for five conchas, you would need the payment receipt.
+[Download the ChatGPT or Codex Skill](https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/downloads/agentic-wallet-skill-1.5.0.zip). This teaches an assistant how to use Wallet; install the Python SDK separately.
 
-</details>
-
-### Inspect runs in the monitor
-
-The optional Streamlit dashboard reads the configured store. Start it from the same directory as the example. The configuration command persists a default destination. Use a separate `AGENTIC_WALLET_CONFIG` file for this exercise and remove any S3 override from the test environment.
+## CLI and diagnostics
 
 ```bash
-agentic-wallet configure --path ./my-wallet --timezone UTC
 agentic-wallet doctor
-agentic-wallet monitor --port 8767
+agentic-systems doctor --text
 ```
 
-Stop the server with Ctrl+C. From a notebook, use `monitor = reader.monitor()` and call `monitor.stop()` when finished. A remote proxy may require a base URL.
-
-## CLI and authoring Skill
-
-**[Download the Agentic Wallet 1.5.0 Skill for ChatGPT or Codex (.zip)](https://raw.githubusercontent.com/JacoboGGLeon/agentic_wallet/main/downloads/agentic-wallet-skill-1.5.0.zip)**
-
-The ZIP guides your assistant. Install the [Python packages](#installation) separately. Check the active environment with `python -m pip show agentic-systems agentic-wallet` or `%pip show agentic-systems agentic-wallet` in a notebook. This guide targets Wallet 1.5.0 with Systems 2.2.0.
-
-Systems Doctor reports SDK dependencies and provider configuration offline by default. Wallet Doctor resolves storage identity and prints JSON without enabling capture. S3 diagnostics may call AWS. The legacy `Destino S3` key can also contain a local file URI.
-
-Copy the complete [Wallet authoring Skill](https://github.com/JacoboGGLeon/agentic_wallet/tree/main/skills/agentic-wallet) into a fresh project’s `.agents/skills/` directory. Pair it with the Systems Skill exported from your matching SDK. Installing the wheel alone does not register a Skill with an assistant.
-
-## Tutorials
-
-[Run the London bakery notebook](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/examples/Two_Wallets.ipynb) with the paired packages in a fresh kernel.
-
-1. [Build a System](https://github.com/JacoboGGLeon/agentic_systems/blob/main/docs/ONBOARDING_FIRST_RUN.md) with a graph and a runtime.
-2. [Explore the receiving notebook](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/examples/Recepciones_Cuatro_Soluciones_Agentic_Wallet.ipynb) to compare four approaches.
-3. [Choose storage and a provider guard](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md) before enabling any live workload.
-
-## Documentation
-
-[API and CLI](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/API.md) · [Storage and budgets](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/PORTABILITY.md) · [Changes in 1.5.0](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/CHANGELOG.md) · [Testing](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/TESTING.md)
+Wallet Doctor resolves storage identity without activating capture. S3 diagnostics may contact AWS. Check an approved environment before use.
 
 ## Quality gate
 
-[CI runs](https://github.com/JacoboGGLeon/agentic_wallet/actions/workflows/ci.yml) cover Windows and Linux, notebook execution and browser checks. Synthetic AWS and provider tests exercise the adapter. Confirm access separately for each real deployment.
+[Notebook source](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/docs/tokyo/Agentic_Wallet_Tokyo_Illustrated.ipynb) · [Executed evidence](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/docs/tokyo/Agentic_Wallet_Tokyo_Illustrated.executed.ipynb) · [Verification notes](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/docs/tokyo/Agentic_Wallet_Tokyo_Illustrated.verification.md)
+
+This offline walkthrough uses the matching Systems 2.2.0 + Wallet 1.5.0 wheels and synthetic data. The independent verification cell in the executed notebook checks the original evidence and remaining budget from a fresh Python process; the main example never needs subprocess or hashing. No model or AWS inference is requested. The [CI runs](https://github.com/JacoboGGLeon/agentic_wallet/actions/workflows/ci.yml) and [testing guide](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/TESTING.md) cover other checks; confirm real AWS access separately.
 
 ## Design principles
 
-- Record failed executions alongside successful runs.
-- Reopen a store for reading without enabling capture.
-- Count attempts across sessions and inspect the remaining allowance.
-- Keep inference credentials separate from storage access.
+- Capture explicitly and retain failures alongside successful decisions.
+- Keep only the fields needed for the intended audience.
+- Read evidence without repeating the workload.
+- Keep request budgets, storage access and inference credentials separate.
 
 ## Contact
 
 [Report a reproducible issue](https://github.com/JacoboGGLeon/agentic_wallet/issues) · [Project repository](https://github.com/JacoboGGLeon/agentic_wallet) · [Author](https://www.linkedin.com/in/jacoboggleon/)
-
-## Historical ADA validation
-
-The [dated report](https://github.com/JacoboGGLeon/agentic_wallet/blob/main/VALIDATION_ADA_2026-12-17.md) covers Wallet 1.4.1 with Systems 2.1.11. Earlier failed cases remain in that record. A later pair needs its own corporate validation.
