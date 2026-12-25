@@ -1,13 +1,13 @@
 # Wallet 1.5.0 promotion
 
-The reviewed [manifest](wallet-1.5.0.json) identifies the original [quality run](https://github.com/JacoboGGLeon/agentic_wallet/actions/runs/51221495925), [mutation run](https://github.com/JacoboGGLeon/agentic_wallet/actions/runs/51221496029), commit and archive digests. The wheels, source distribution and authoring skill have independent hashes. Changes to promotion tooling after that commit do not rebuild the candidate.
+The reviewed [manifest](wallet-1.5.0.json) identifies the original [quality run](https://github.com/JacoboGGLeon/agentic_wallet/actions/runs/51812429077), [mutation run](https://github.com/JacoboGGLeon/agentic_wallet/actions/runs/51812429140), commit and archive digests. The wheels, source distribution and authoring skill have independent hashes. Changes to promotion tooling after that commit do not rebuild the candidate.
 
 ## Read-only rehearsal
 
 Use the reviewed manifest digest from the independent acceptance record. On main, the following dispatch runs only the preview job.
 
 ```sh
-gh workflow run publish.yml --ref main -f quality_run_id=51221495925 -f manifest_sha256=64c391c9401eba6dda93e07ec3c23d9651b093ebed268b6146864dd0a1e0bfc7 -f confirm_publish=false
+gh workflow run publish.yml --ref main -f quality_run_id=51812429077 -f manifest_sha256=d12f37631b0befc6b13da59b429baddc237d91c876578cc46b23c84b93caf4ff -f confirm_publish=false
 ```
 
 The preview verifies the original runs and downloads four immutable artifacts. A missing public Systems wheel is reported during rehearsal and blocks production. A partial, yanked or different release fails closed. An identical release requires a fresh byte comparison and skips upload. Verify the job summary and confirm the publish job was skipped.
